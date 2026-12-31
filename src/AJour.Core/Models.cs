@@ -104,7 +104,7 @@ public sealed record ExportReport(
     PcInfo? Pc = null)
 {
     public static void Save(string path, IReadOnlyList<DriverInfo> drivers,
-        IReadOnlyList<UpdateInfo>? updates, IReadOnlyList<SoftwareUpdate>? software = null, PcInfo? pc = null)
+        IReadOnlyList<UpdateInfo>? updates, IReadOnlyList<SoftwareUpdate>? software, PcInfo? pc)
     {
         var report = new ExportReport(DateTimeOffset.Now, Environment.OSVersion.VersionString, drivers, updates, software, pc);
         using var stream = File.Create(path);

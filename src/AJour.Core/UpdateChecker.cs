@@ -57,7 +57,14 @@ internal sealed partial class UpdateChecker : IDisposable
             {
                 try
                 {
-                    _found.Add(new AvailableUpdate(Read(native, installed), native));
+                    var info = Read(native, installed);
+                    if (IsSameVersion(info))
+                    {
+                        _safety.Log($"{info.Title} : non proposé, cette version est déjà installée.");
+                        native.Dispose();
+                        continue;
+                    }
+                    _found.Add(new AvailableUpdate(info, native));
                 }
                 catch (Exception ex) when (ex is COMException or InvalidOperationException)
                 {
@@ -128,6 +135,14 @@ internal sealed partial class UpdateChecker : IDisposable
             < 0 => UpdateComparison.Older,
         });
     }
+
+    /// <summary>
+    /// Windows Update repropose parfois la version déjà installée, avec seulement une date plus récente.
+    /// </summary>
+    internal static bool IsSameVersion(UpdateInfo update) =>
+        Version.TryParse(update.VersionFromTitle, out var offered)
+        && Version.TryParse(update.InstalledVersion, out var installed)
+        && offered == installed;
 
     /// <summary>Extrait la version d'un titre du type « Intel - Net - 23.60.1.2 ».</summary>
     internal static string? ParseVersion(string title) =>

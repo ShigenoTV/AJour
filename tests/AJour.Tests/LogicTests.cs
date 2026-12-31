@@ -239,6 +239,14 @@ public class LogicTests
         finally { Directory.Delete(folder, true); }
     }
 
+    [Theory]
+    [InlineData("1.3.3.0", "1.3.3.0", true)] // Cas réel : SteelSeries, seule la date changeait
+    [InlineData("1.3.4.0", "1.3.3.0", false)]
+    [InlineData(null, "1.3.3.0", false)]
+    [InlineData(null, null, false)]
+    public void VersionDejaInstallee(string? offered, string? installed, bool expected) =>
+        Assert.Equal(expected, UpdateChecker.IsSameVersion(Update("a") with { VersionFromTitle = offered, InstalledVersion = installed }));
+
     [Fact]
     public void ErreursWinget()
     {

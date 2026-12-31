@@ -167,18 +167,18 @@ public partial class MainWindow : Window
 
     // ---- Carte mère et chipset -----------------------------------------------------------
 
-    private string? _chipsetPage;
+    private PcInfo? _pc;
 
     private void ShowPc(PcInfo? pc)
     {
+        _pc = pc;
         PcText.Text = pc?.ToString();
-        _chipsetPage = pc?.ChipsetPage;
         PcPanel.Visibility = string.IsNullOrEmpty(PcText.Text) ? Visibility.Collapsed : Visibility.Visible;
-        ChipsetButton.Visibility = _chipsetPage is null ? Visibility.Collapsed : Visibility.Visible;
+        ChipsetButton.Visibility = pc?.ChipsetPage is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // Par l'Explorateur : le navigateur ne s'ouvre pas avec les droits administrateur d'AJour.
-    private void Chipset_Click(object sender, RoutedEventArgs e) => Open(ExplorerPath, _chipsetPage!);
+    private void Chipset_Click(object sender, RoutedEventArgs e) => Open(ExplorerPath, _pc!.ChipsetPage!);
 
     private static string ExplorerPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
@@ -457,7 +457,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            ExportReport.Save(dialog.FileName, _drivers, _updates, _software);
+            ExportReport.Save(dialog.FileName, _drivers, _updates, _software, _pc);
             _safety.Log($"Export JSON : {dialog.FileName}");
             StatusText.Text = "Export terminé.";
         }
