@@ -95,6 +95,7 @@ internal sealed partial class UpdateChecker : IDisposable
             // En cas de doute, on suppose qu'une saisie peut être demandée.
             CanRequestUserInput = behavior?.TryGet("CanRequestUserInput") as bool? ?? true,
             InstalledDevice = device?.Name,
+            InstalledDeviceId = device?.DeviceId,
             InstalledVersion = device?.Version,
             InstalledDate = device?.Date,
             Comparison = comparison,

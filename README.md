@@ -18,6 +18,7 @@ AJour/
 │   │   ├── DriverInstaller.cs  module 4 : téléchargement, SHA-256, installation
 │   │   ├── UpdateService.cs    enchaîne les 4 modules avec les garde-fous
 │   │   ├── Com.cs              client COM partagé par WMI et Windows Update
+│   │   ├── DeviceCategories.cs catégories de périphériques
 │   │   └── Models.cs           données et export JSON
 │   ├── AJour.App/              interface graphique (WPF)
 │   └── AJour.Cli/              ligne de commande
@@ -48,7 +49,7 @@ La ligne de commande est prévue pour Native AOT (`-p:PublishAot=true`), variant
 
 ## Interface graphique
 
-1. **Analyser mon PC** liste les pilotes et interroge Windows Update. Rien n'est modifié.
+1. **Analyser mon PC** affiche aussitôt tous les périphériques, classés par catégorie, puis interroge Windows Update. Rien n'est modifié. Les mises à jour et les problèmes sont regroupés en tête, dans « À traiter ».
 2. Cochez les mises à jour. Celles qui sont plus récentes ou qui comblent un pilote manquant sont cochées d'office.
 3. **Installer la sélection** demande confirmation, télécharge, crée un point de restauration, puis installe.
 

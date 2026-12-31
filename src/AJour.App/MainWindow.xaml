@@ -18,7 +18,7 @@
         <Button x:Name="ScanButton" Content="Analyser mon PC" Click="Scan_Click" />
       </StackPanel>
       <StackPanel>
-        <TextBlock Text="Pilotes de ce PC" FontSize="24" FontWeight="SemiBold" />
+        <TextBlock Text="Périphériques de ce PC" FontSize="24" FontWeight="SemiBold" />
         <TextBlock x:Name="Summary" Margin="0,4,0,0" TextWrapping="Wrap"
                    Text="Aucune analyse pour l'instant." />
       </StackPanel>
@@ -37,87 +37,97 @@
     </Border>
 
     <TabControl x:Name="Tabs" Grid.Row="2">
-      <TabItem x:Name="UpdatesTab" Header="Mises à jour">
+      <TabItem Header="Périphériques">
         <Grid Margin="0,12,0,0">
           <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center"
                      TextAlignment="Center" TextWrapping="Wrap" MaxWidth="460" FontSize="14"
-                     Text="Cliquez sur « Analyser mon PC » pour lister vos pilotes et chercher les mises à jour proposées par Windows Update. L'analyse ne modifie rien." />
-          <ListBox x:Name="UpdateList" Visibility="Collapsed" HorizontalContentAlignment="Stretch"
-                   BorderThickness="0" Background="Transparent"
-                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-            <ListBox.ItemContainerStyle>
-              <Style TargetType="ListBoxItem">
-                <!-- La case à cocher porte la sélection : pas de second surlignage. -->
-                <Setter Property="Focusable" Value="False" />
-                <Setter Property="Template">
-                  <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
-                      <ContentPresenter Margin="0,0,8,8" />
-                    </ControlTemplate>
-                  </Setter.Value>
-                </Setter>
-              </Style>
-            </ListBox.ItemContainerStyle>
-            <ListBox.ItemTemplate>
-              <DataTemplate>
-                <Border Padding="14,12" CornerRadius="6" BorderThickness="1"
-                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
-                  <DockPanel>
-                    <CheckBox DockPanel.Dock="Left" VerticalAlignment="Center" MinWidth="32"
+                     Text="Cliquez sur « Analyser mon PC » pour lister vos périphériques et chercher les mises à jour proposées par Windows Update. L'analyse ne modifie rien." />
+          <DockPanel x:Name="DevicePanel" Visibility="Collapsed">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,8,10">
+              <ComboBox x:Name="ViewBox" DockPanel.Dock="Right" Width="230" Margin="12,0,0,0" SelectedIndex="0"
+                        SelectionChanged="Filter_Changed" AutomationProperties.Name="Périphériques à afficher">
+                <ComboBoxItem Content="Tous les périphériques" />
+                <ComboBoxItem Content="Mises à jour" />
+                <ComboBoxItem Content="Problèmes" />
+              </ComboBox>
+              <Label Content="Filtrer :" Target="{Binding ElementName=FilterBox}" VerticalAlignment="Center" />
+              <TextBox x:Name="FilterBox" Margin="8,0,0,0" TextChanged="Filter_Changed" />
+            </DockPanel>
+            <ListBox x:Name="DeviceList" HorizontalContentAlignment="Stretch" BorderThickness="0" Background="Transparent"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False">
+              <ListBox.GroupStyle>
+                <GroupStyle>
+                  <GroupStyle.ContainerStyle>
+                    <Style TargetType="GroupItem">
+                      <Setter Property="Template">
+                        <Setter.Value>
+                          <ControlTemplate TargetType="GroupItem">
+                            <Expander Margin="0,0,8,8" Loaded="Group_Loaded">
+                              <Expander.Header>
+                                <TextBlock FontWeight="SemiBold">
+                                  <Run Text="{Binding Name, Mode=OneWay}" /> <Run Text="{Binding ItemCount, Mode=OneWay, StringFormat=({0})}" />
+                                </TextBlock>
+                              </Expander.Header>
+                              <ItemsPresenter />
+                            </Expander>
+                          </ControlTemplate>
+                        </Setter.Value>
+                      </Setter>
+                    </Style>
+                  </GroupStyle.ContainerStyle>
+                </GroupStyle>
+              </ListBox.GroupStyle>
+              <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                  <!-- La case à cocher porte la sélection : pas de second surlignage. -->
+                  <Setter Property="Focusable" Value="False" />
+                  <Setter Property="Template">
+                    <Setter.Value>
+                      <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter />
+                      </ControlTemplate>
+                    </Setter.Value>
+                  </Setter>
+                </Style>
+              </ListBox.ItemContainerStyle>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <DockPanel Margin="0,7" ToolTip="{Binding HardwareId}">
+                    <CheckBox x:Name="Check" DockPanel.Dock="Left" VerticalAlignment="Center" MinWidth="32" Width="32"
                               IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanInstall}"
-                              AutomationProperties.Name="{Binding Info.Title}" />
-                    <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,0,0">
-                      <TextBlock x:Name="BadgeText" Text="{Binding Badge}" FontWeight="SemiBold" HorizontalAlignment="Right" />
-                      <TextBlock Text="{Binding Size}" HorizontalAlignment="Right" Margin="0,4,0,0" />
-                    </StackPanel>
-                    <StackPanel>
-                      <TextBlock Text="{Binding Device}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Text="{Binding Info.Title}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Info.Title}" />
-                      <TextBlock Margin="0,6,0,0" TextWrapping="Wrap">
-                        <Run Text="Installé :" /> <Run Text="{Binding Installed, Mode=OneWay}" />
-                        <Run Text="  →  Proposé :" /> <Run Text="{Binding Offered, Mode=OneWay}" FontWeight="SemiBold" />
-                      </TextBlock>
-                      <TextBlock x:Name="SkipText" Text="{Binding SkipReason, StringFormat=Non installable ici : {0}}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                              AutomationProperties.Name="{Binding Name}" />
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Icon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               FontSize="20" Width="36" VerticalAlignment="Center" />
+                    <TextBlock x:Name="StatusLabel" DockPanel.Dock="Right" Text="{Binding Status}" VerticalAlignment="Center" Margin="16,0,0,0" />
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Installed}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
+                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                      <TextBlock x:Name="OfferedLabel" Text="{Binding Offered}" Margin="0,2,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                   </DockPanel>
-                </Border>
-                <DataTemplate.Triggers>
-                  <DataTrigger Binding="{Binding SkipReason}" Value="{x:Null}">
-                    <Setter TargetName="SkipText" Property="Visibility" Value="Collapsed" />
-                  </DataTrigger>
-                  <DataTrigger Binding="{Binding Badge}" Value="Plus ancien">
-                    <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
-                  </DataTrigger>
-                </DataTemplate.Triggers>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-        </Grid>
-      </TabItem>
-
-      <TabItem Header="Tous les pilotes">
-        <DockPanel Margin="0,12,0,0">
-          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-            <CheckBox x:Name="ProblemsOnly" DockPanel.Dock="Right" Content="Problèmes uniquement"
-                      Margin="16,0,0,0" VerticalAlignment="Center" Click="Filter_Changed" />
-            <Label Content="Filtrer :" Target="{Binding ElementName=FilterBox}" VerticalAlignment="Center" />
-            <TextBox x:Name="FilterBox" Margin="8,0,0,0" TextChanged="Filter_Changed" />
+                  <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="False">
+                      <Setter TargetName="Check" Property="IsHitTestVisible" Value="False" />
+                      <Setter TargetName="Check" Property="Focusable" Value="False" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding HasUpdate}" Value="False">
+                      <Setter TargetName="Check" Property="Visibility" Value="Hidden" />
+                      <Setter TargetName="OfferedLabel" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Tone}" Value="Action">
+                      <Setter TargetName="StatusLabel" Property="FontWeight" Value="SemiBold" />
+                      <Setter TargetName="StatusLabel" Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Tone}" Value="Problem">
+                      <Setter TargetName="StatusLabel" Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                    </DataTrigger>
+                  </DataTemplate.Triggers>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
           </DockPanel>
-          <DataGrid x:Name="DriverGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
-                    GridLinesVisibility="None" SelectionMode="Single" CanUserReorderColumns="False">
-            <DataGrid.Columns>
-              <DataGridTextColumn Header="Périphérique" Binding="{Binding Name}" Width="2.2*" />
-              <DataGridTextColumn Header="Classe" Binding="{Binding DeviceClass}" Width="*" />
-              <DataGridTextColumn Header="Fournisseur" Binding="{Binding Provider}" Width="1.2*" />
-              <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="1.1*" />
-              <DataGridTextColumn Header="Date" Binding="{Binding Date, StringFormat=dd/MM/yyyy}" SortMemberPath="Date" Width="90" />
-              <DataGridTextColumn Header="Signé" Binding="{Binding IsSigned, Converter={x:Static local:SignedConverter.Instance}, TargetNullValue=?}"
-                                  xmlns:local="clr-namespace:AJour.App" Width="60" />
-              <DataGridTextColumn Header="État" Binding="{Binding Status}" Width="1.3*" />
-            </DataGrid.Columns>
-          </DataGrid>
-        </DockPanel>
+        </Grid>
       </TabItem>
 
       <TabItem Header="Journal">

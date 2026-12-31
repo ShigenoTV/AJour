@@ -131,4 +131,15 @@ public class LogicTests
         Assert.Null(UpdateService.SkipReason(plain with { EulaAccepted = false }, acceptEula: true));
         Assert.NotNull(UpdateService.SkipReason(plain with { CanRequestUserInput = true }, acceptEula: true));
     }
+
+    [Theory]
+    [InlineData("Display", "Cartes graphiques")]
+    [InlineData("net", "Réseau")]
+    [InlineData("ClasseInconnue", DeviceCategories.Unknown)]
+    [InlineData(null, DeviceCategories.Unknown)]
+    public void Categories(string? deviceClass, string expected)
+    {
+        Assert.Equal(expected, DeviceCategories.Of(deviceClass));
+        Assert.True(DeviceCategories.Rank(expected) >= 0);
+    }
 }

@@ -56,6 +56,7 @@ public sealed record UpdateInfo
     public string? EulaText { get; init; }
     public bool CanRequestUserInput { get; init; }
     public string? InstalledDevice { get; init; }
+    public string? InstalledDeviceId { get; init; }
     public string? InstalledVersion { get; init; }
     public DateOnly? InstalledDate { get; init; }
     public UpdateComparison Comparison { get; init; }
