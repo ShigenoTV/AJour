@@ -21,17 +21,19 @@ public partial class MainWindow : Window
     private IReadOnlyList<SoftwareUpdate>? _software;
     private List<SoftwareRow> _softwareRows = [];
     private string _driverSummary = "", _softwareSummary = "";
+    private readonly IgnoreList _ignored;
     private Action? _bannerAction;
     private bool _busy, _installing;
 
     /// <param name="createService">Appelé sur le thread STA, où le service restera utilisé.</param>
-    public MainWindow(SafetyManager safety, Func<IUpdateService> createService, ISoftwareService softwareService)
+    public MainWindow(SafetyManager safety, Func<IUpdateService> createService, ISoftwareService softwareService, IgnoreList ignored)
     {
         InitializeComponent();
         _safety = safety;
         _safety.Logged += OnLogged;
         _service = _worker.Run(createService);
         _softwareService = softwareService;
+        _ignored = ignored;
 
         SetPrimary(ScanButton);
         if (safety.LogError is { } reason) AppendLog($"Journal indisponible : {reason}");
@@ -59,10 +61,12 @@ public partial class MainWindow : Window
         {
             var service = await _service;
             _drivers = await _worker.Run(service.Scan);
+            ShowPc(service.Pc);
             // La liste s'affiche tout de suite, et reste là même si la recherche en ligne échoue ensuite.
             ShowDevices(null, CheckState.Pending);
             ShowDevices(await _worker.Run(service.Check), CheckState.Done);
-            return null;
+            // Déjà journalisé par le service.
+            return service.Warnings.Count > 0 ? string.Join("\n", service.Warnings) : null;
         }
         catch (Exception ex)
         {
@@ -101,19 +105,83 @@ public partial class MainWindow : Window
     private void ShowSoftware(IReadOnlyList<SoftwareUpdate>? updates)
     {
         _software = updates;
-        _softwareRows = [.. (updates ?? []).Select(u => new SoftwareRow(u))];
+        _softwareRows = [.. (updates ?? []).Select(u => new SoftwareRow(u, _ignored))];
         foreach (var row in _softwareRows) row.PropertyChanged += (_, _) => RefreshActions();
-        SoftwareList.ItemsSource = _softwareRows;
+        SoftwareList.ItemsSource = new ListCollectionView(_softwareRows)
+        {
+            Filter = row => ShowIgnored.IsChecked == true || !((SoftwareRow)row).IsIgnored,
+        };
         SoftwarePanel.Visibility = _softwareRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         SoftwareEmptyText.Visibility = _softwareRows.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
         SoftwareEmptyText.Text = updates is null
             ? "La recherche n'a pas abouti."
             : "winget ne propose aucune mise à jour de logiciel.";
-        SoftwareTab.Header = _softwareRows.Count > 0 ? $"Logiciels ({_softwareRows.Count})" : "Logiciels";
-        _softwareSummary = updates is null ? "logiciels non vérifiés" : $"{Count(_softwareRows.Count, "logiciel")} à mettre à jour";
+        RefreshSoftwareCounts();
+    }
+
+    private void RefreshSoftwareCounts()
+    {
+        int ignored = _softwareRows.Count(r => r.IsIgnored), count = _softwareRows.Count - ignored;
+        ShowIgnored.Content = $"Afficher les ignorés ({ignored})";
+        ShowIgnored.Visibility = ignored > 0 ? Visibility.Visible : Visibility.Hidden;
+        SoftwareTab.Header = count > 0 ? $"Logiciels ({count})" : "Logiciels";
+        _softwareSummary = _software is null ? "logiciels non vérifiés" : $"{Count(count, "logiciel")} à mettre à jour";
         RefreshSummary();
         RefreshActions();
     }
+
+    // ---- Logiciels ignorés ---------------------------------------------------------------
+
+    private void ShowIgnored_Click(object sender, RoutedEventArgs e) => (SoftwareList.ItemsSource as ListCollectionView)?.Refresh();
+
+    /// <summary>« Ne plus ignorer » agit tout de suite ; « Ignorer... » ouvre le choix de l'étendue.</summary>
+    private void Ignore_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        var row = (SoftwareRow)button.DataContext;
+        if (row.IsIgnored)
+        {
+            ChangeIgnored(row, () => _ignored.Remove(row.Update.Id));
+            return;
+        }
+        var version = new MenuItem { Header = new TextBlock { Text = row.IgnoreVersionLabel } };
+        version.Click += (_, _) => ChangeIgnored(row, () => _ignored.Add(row.Update.Id, row.Update.AvailableVersion));
+        var all = new MenuItem { Header = "Ignorer toutes les versions" };
+        all.Click += (_, _) => ChangeIgnored(row, () => _ignored.Add(row.Update.Id, IgnoreList.AllVersions));
+        new ContextMenu { PlacementTarget = button, Items = { version, all }, IsOpen = true };
+    }
+
+    private void ChangeIgnored(SoftwareRow row, Action change)
+    {
+        try { change(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowBanner(Report("Choix non enregistré", ex));
+            return;
+        }
+        _safety.Log($"{row.Update.Name} : {(row.IsIgnored ? "ignoré" : "n'est plus ignoré")}");
+        row.RefreshIgnored();
+        ((ListCollectionView)SoftwareList.ItemsSource).Refresh();
+        RefreshSoftwareCounts();
+    }
+
+    // ---- Carte mère et chipset -----------------------------------------------------------
+
+    private string? _chipsetPage;
+
+    private void ShowPc(PcInfo? pc)
+    {
+        PcText.Text = pc?.ToString();
+        _chipsetPage = pc?.ChipsetPage;
+        PcPanel.Visibility = string.IsNullOrEmpty(PcText.Text) ? Visibility.Collapsed : Visibility.Visible;
+        ChipsetButton.Visibility = _chipsetPage is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    // Par l'Explorateur : le navigateur ne s'ouvre pas avec les droits administrateur d'AJour.
+    private void Chipset_Click(object sender, RoutedEventArgs e) => Open(ExplorerPath, _chipsetPage!);
+
+    private static string ExplorerPath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
 
     private void RefreshSummary() =>
         Summary.Text = string.Join(", ", new[] { _driverSummary, _softwareSummary }.Where(t => t.Length > 0));
@@ -321,7 +389,7 @@ public partial class MainWindow : Window
         // Verrouille les cases à cocher, sans griser ni bloquer les listes.
         DeviceList.Tag = SoftwareList.Tag = AllSoftware.IsEnabled = !_busy;
         int selected = _softwareRows.Count(r => r.IsSelected);
-        AllSoftware.IsChecked = selected == 0 ? false : selected == _softwareRows.Count ? true : null;
+        AllSoftware.IsChecked = selected == 0 ? false : selected == _softwareRows.Count(r => !r.IsIgnored) ? true : null;
         SetPrimary(count > 0 ? InstallButton : ScanButton);
     }
 
@@ -333,8 +401,9 @@ public partial class MainWindow : Window
 
     private void AllSoftware_Click(object sender, RoutedEventArgs e)
     {
-        bool select = _softwareRows.Any(r => !r.IsSelected);
-        foreach (var row in _softwareRows) row.IsSelected = select;
+        var rows = _softwareRows.Where(r => !r.IsIgnored).ToList();
+        bool select = rows.Any(r => !r.IsSelected);
+        foreach (var row in rows) row.IsSelected = select;
         RefreshActions();
     }
 
@@ -401,7 +470,7 @@ public partial class MainWindow : Window
     private void OpenLogs_Click(object sender, RoutedEventArgs e)
     {
         if (Path.GetDirectoryName(_safety.LogPath) is { } folder)
-            Open(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), folder);
+            Open(ExplorerPath, folder);
     }
 
     private void Open(string program, params string[] args)

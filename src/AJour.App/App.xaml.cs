@@ -20,7 +20,8 @@ public partial class App : Application
             args.Handled = true;
         };
 
-        new MainWindow(safety, () => new UpdateService(safety), new SoftwareService(safety)).Show();
+        new MainWindow(safety, () => new UpdateService(safety), new SoftwareService(safety),
+            new IgnoreList(IgnoreList.DefaultPath, safety)).Show();
     }
 
     protected override void OnExit(ExitEventArgs e)

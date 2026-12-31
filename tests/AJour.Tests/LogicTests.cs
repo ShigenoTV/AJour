@@ -158,6 +158,87 @@ public class LogicTests
         Assert.Throws<ArgumentException>(() => Options.Parse(["apps-install", "--id", "Mozilla"]).Select(list));
     }
 
+    [Theory]
+    [InlineData("32.0.16.2147", "621.47")]
+    [InlineData("31.0.15.1694", "516.94")]
+    [InlineData("32.0.15.684", "506.84")]
+    [InlineData("1.2", null)]
+    [InlineData(null, null)]
+    public void VersionNvidia(string? windows, string? expected) => Assert.Equal(expected, NvidiaSource.ToNvidiaVersion(windows));
+
+    private const string NvidiaAnswer = """
+        {"Success":"1","IDS":[{"downloadInfo":{"Version":"621.47","ReleaseDateTime":"Tue Dec 01, 2026","DownloadURLFileSize":"1.04 GB",
+        "DownloadURL":"https://us.download.nvidia.com/Windows/621.47/pilote.exe","series":[
+        {"seriesname":"GeForce%20RTX%2040%20Series","products":[{"productName":"NVIDIA%20GeForce%20RTX%204090"}]},
+        {"seriesname":"GeForce%20RTX%2020%20Series","products":[{"productName":"GeForce%20RTX%202080%20Ti"},{"productName":"GeForce%20RTX%202080"}]}]}}]}
+        """;
+
+    private static DriverInfo Card(string name, string version) =>
+        Device(name, version, null, @"PCI\VEN_10DE&DEV_1E07") with { DeviceClass = "Display" };
+
+    [Theory]
+    [InlineData("NVIDIA GeForce RTX 2080 Ti", "32.0.16.1047", true)]
+    [InlineData("NVIDIA GeForce RTX 4090", "32.0.16.1047", true)]
+    [InlineData("NVIDIA GeForce RTX 2080 Ti", "32.0.16.2147", false)] // Déjà à jour
+    [InlineData("NVIDIA GeForce RTX 2080 Ti", "32.0.16.2210", false)] // Plus récent que l'officiel
+    [InlineData("NVIDIA GeForce GTX 1080 Ti", "32.0.15.8000", false)] // Carte non couverte
+    public void PiloteNvidia(string name, string version, bool offered)
+    {
+        var card = Card(name, version);
+        Assert.True(NvidiaSource.IsNvidiaCard(card));
+        var update = NvidiaSource.Compare(card, NvidiaSource.Parse(NvidiaAnswer));
+        Assert.Equal(offered, update is not null);
+        if (update is null) return;
+        Assert.Equal((UpdateComparison.Newer, new DateOnly(2026, 12, 1), card.DeviceId), (update.Comparison, update.Date, update.InstalledDeviceId));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("<html>")]
+    [InlineData("""{"IDS":[]}""")]
+    public void ReponseNvidiaInattendue(string json) => Assert.Throws<InvalidOperationException>(() => NvidiaSource.Parse(json));
+
+    [Theory]
+    [InlineData("https://us.download.nvidia.com/a.exe", true)]
+    [InlineData("http://us.download.nvidia.com/a.exe", false)]
+    [InlineData("https://download.nvidia.com.exemple.org/a.exe", false)]
+    public void AdresseNvidia(string url, bool expected) => Assert.Equal(expected, NvidiaSource.IsNvidiaDownload(new Uri(url)));
+
+    [Theory]
+    [InlineData("MSI B450 TOMAHAWK (MS-7C02)", "AMD Ryzen 7 2700X", "/chipsets/am4/b450.html")]
+    [InlineData("Marque inconnue", "AMD Ryzen 7 2700X", "/download/drivers.html")]
+    [InlineData("ASUS Z390", "Intel(R) Core(TM) i7", null)]
+    public void PageChipset(string board, string processor, string? expected)
+    {
+        string? page = new PcInfo(board, processor, null).ChipsetPage;
+        if (expected is null) Assert.Null(page);
+        else Assert.EndsWith(expected, page);
+    }
+
+    [Fact]
+    public void LogicielsIgnores()
+    {
+        string folder = Directory.CreateTempSubdirectory("ajour-test").FullName, path = Path.Combine(folder, "ignores.json");
+        try
+        {
+            SoftwareUpdate Offer(string id, string version) => new() { Id = id, Name = id, AvailableVersion = version };
+            var list = new IgnoreList(path);
+            list.Add("Mozilla.Firefox", "2.0");
+            list.Add("MongoDB.Server", IgnoreList.AllVersions);
+
+            var reread = new IgnoreList(path);
+            Assert.True(reread.Contains(Offer("mozilla.firefox", "2.0")));
+            Assert.False(reread.Contains(Offer("Mozilla.Firefox", "2.1"))); // La version suivante est de nouveau proposée
+            Assert.True(reread.Contains(Offer("MongoDB.Server", "9.9")));
+            reread.Remove("MongoDB.Server");
+            Assert.False(new IgnoreList(path).Contains(Offer("MongoDB.Server", "9.9")));
+
+            File.WriteAllText(path, "abîmé");
+            Assert.False(new IgnoreList(path).Contains(Offer("Mozilla.Firefox", "2.0")));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
     [Fact]
     public void ErreursWinget()
     {

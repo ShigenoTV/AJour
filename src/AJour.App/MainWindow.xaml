@@ -43,6 +43,11 @@
                      TextAlignment="Center" TextWrapping="Wrap" MaxWidth="460" FontSize="14"
                      Text="Cliquez sur « Analyser mon PC » pour lister vos périphériques et chercher les mises à jour de pilotes et de logiciels. L'analyse ne modifie rien." />
           <DockPanel x:Name="DevicePanel" Visibility="Collapsed">
+            <DockPanel x:Name="PcPanel" DockPanel.Dock="Top" Margin="0,0,8,12" Visibility="Collapsed">
+              <Button x:Name="ChipsetButton" DockPanel.Dock="Right" Margin="12,0,0,0" Content="Pilotes de chipset chez AMD" Click="Chipset_Click"
+                      ToolTip="Ouvre la page officielle d'AMD. Comparez sa version avec celle affichée ici." />
+              <TextBlock x:Name="PcText" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </DockPanel>
             <DockPanel DockPanel.Dock="Top" Margin="0,0,8,10">
               <ComboBox x:Name="ViewBox" DockPanel.Dock="Right" Width="230" Margin="12,0,0,0" SelectedIndex="0"
                         SelectionChanged="Filter_Changed" AutomationProperties.Name="Périphériques à afficher">
@@ -136,7 +141,10 @@
                      TextAlignment="Center" TextWrapping="Wrap" MaxWidth="460" FontSize="14"
                      Text="Cliquez sur « Analyser mon PC » pour chercher les mises à jour de vos logiciels avec winget, l'outil de Microsoft." />
           <DockPanel x:Name="SoftwarePanel" Visibility="Collapsed">
-            <CheckBox x:Name="AllSoftware" DockPanel.Dock="Top" Margin="0,0,0,8" Content="Tout sélectionner" Click="AllSoftware_Click" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,8,8">
+              <CheckBox x:Name="ShowIgnored" DockPanel.Dock="Right" Click="ShowIgnored_Click" />
+              <CheckBox x:Name="AllSoftware" Content="Tout sélectionner" Click="AllSoftware_Click" />
+            </DockPanel>
             <ListBox x:Name="SoftwareList" HorizontalContentAlignment="Stretch" BorderThickness="0" Background="Transparent"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.ItemContainerStyle>
@@ -156,6 +164,7 @@
                   <DockPanel Margin="0,7,8,7">
                     <CheckBox x:Name="Check" DockPanel.Dock="Left" VerticalAlignment="Center" MinWidth="32" Width="32"
                               IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Update.Name}" />
+                    <Button x:Name="IgnoreButton" DockPanel.Dock="Right" Content="{Binding IgnoreLabel}" MinWidth="120" Margin="16,0,0,0" Click="Ignore_Click" />
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Versions}" VerticalAlignment="Center" Margin="16,0,0,0" />
                     <StackPanel VerticalAlignment="Center">
                       <TextBlock Text="{Binding Update.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
@@ -164,8 +173,12 @@
                     </StackPanel>
                   </DockPanel>
                   <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsIgnored}" Value="True">
+                      <Setter TargetName="Check" Property="Visibility" Value="Hidden" />
+                    </DataTrigger>
                     <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="False">
                       <Setter TargetName="Check" Property="IsHitTestVisible" Value="False" />
+                      <Setter TargetName="IgnoreButton" Property="IsEnabled" Value="False" />
                       <Setter TargetName="Check" Property="Focusable" Value="False" />
                     </DataTrigger>
                   </DataTemplate.Triggers>

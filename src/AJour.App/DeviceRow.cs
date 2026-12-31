@@ -88,9 +88,10 @@ public sealed class DeviceRow : INotifyPropertyChanged
         get
         {
             if (Update is null) return null;
-            // Le titre contient déjà la version ; on ajoute la date et la taille.
+            // Le titre contient déjà la version ; on ajoute la source, la date et la taille.
             string details = string.Join(", ", new[]
             {
+                Update.Source,
                 Update.Date?.ToString("dd/MM/yyyy"),
                 Update.MaxSizeBytes is { } bytes ? $"{bytes / 1048576.0:0.0} Mo max." : null,
             }.OfType<string>());

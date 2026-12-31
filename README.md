@@ -1,6 +1,6 @@
 # AJour
 
-Application Windows 11 x64 qui met à jour les pilotes (via Windows Update) et les logiciels (via winget), avec point de restauration. Deux programmes partagent le même cœur : une interface graphique et une ligne de commande.
+Application Windows 11 x64 qui met à jour les pilotes (via Windows Update, et chez NVIDIA pour les cartes GeForce) et les logiciels (via winget), avec point de restauration. Deux programmes partagent le même cœur : une interface graphique et une ligne de commande.
 
 ## Télécharger
 
@@ -22,6 +22,10 @@ AJour/
 │   │   ├── UpdateChecker.cs    module 2 : recherche (Windows Update Agent)
 │   │   ├── SafetyManager.cs    module 3 : élévation, point de restauration, journal
 │   │   ├── DriverInstaller.cs  module 4 : téléchargement, SHA-256, installation
+│   │   ├── NvidiaSource.cs     recherche et installation chez NVIDIA
+│   │   ├── Authenticode.cs     contrôle de la signature d'un .exe
+│   │   ├── PcInfo.cs           carte mère, processeur, chipset AMD
+│   │   ├── IgnoreList.cs       logiciels ignorés
 │   │   ├── UpdateService.cs    enchaîne les 4 modules avec les garde-fous
 │   │   ├── Com.cs              client COM partagé par WMI et Windows Update
 │   │   ├── DeviceCategories.cs catégories de périphériques
@@ -47,7 +51,7 @@ dotnet publish src/AJour.App -c Release -r win-x64 -o publish-leger -p:Autonome=
 dotnet publish src/AJour.Cli -c Release -r win-x64 -o publish
 
 # Tests (nécessitent le runtime de la version ciblée)
-dotnet test tests/AJour.Tests -p:CibleNet=net10.0-windows
+dotnet test tests/AJour.Tests --filter "Reel!=oui" -p:CibleNet=net10.0-windows
 ```
 
 Ajoutez `-p:CibleNet=net10.0-windows` à n'importe quelle commande pour passer en .NET 10. C'est recommandé : le support de .NET 8 et 9 a pris fin le 10 novembre 2026. .NET 8 n'est pas pris en charge, car `Com.cs` utilise `ComVariant`, apparu avec .NET 9.
@@ -59,7 +63,7 @@ La ligne de commande est prévue pour Native AOT (`-p:PublishAot=true`), variant
 1. **Analyser mon PC** affiche aussitôt tous les périphériques, classés par catégorie, puis interroge Windows Update et winget. Rien n'est modifié. Les mises à jour et les problèmes sont regroupés en tête, dans « À traiter ».
 2. Cochez les mises à jour. Celles qui sont plus récentes ou qui comblent un pilote manquant sont cochées d'office.
 3. **Installer les pilotes** demande confirmation, télécharge, crée un point de restauration, puis installe.
-4. Dans l'onglet **Logiciels**, **Mettre à jour les logiciels** fait de même avec winget. Le point de restauration y est coché d'office, mais facultatif.
+4. Dans l'onglet **Logiciels**, **Mettre à jour les logiciels** fait de même avec winget. Le point de restauration y est coché d'office, mais facultatif. **Ignorer...** écarte une version ou un logiciel entier ; **Afficher les ignorés** permet de revenir en arrière.
 
 Il n'y a pas de mode simulation ici : tout ce qui précède la confirmation est en lecture seule. Le point de restauration est obligatoire pour les pilotes.
 
@@ -97,6 +101,8 @@ Ouvrez un terminal **administrateur**. Depuis un terminal normal, Windows demand
 - **Version proposée** : l'API ne donne que la date du pilote. La version affichée est lue dans le titre, et la comparaison se fait sur la date.
 - **Point de restauration** : s'il ne peut pas être créé (Protection du système désactivée, par exemple), rien n'est installé, sauf avec `--no-restore-point`. Le programme lève un instant la limite Windows d'un point par 24 h, puis remet le réglage d'origine.
 - **Pilotes interactifs** : ceux qui peuvent demander une saisie sont ignorés et signalés.
+- **NVIDIA** : AJour interroge le service JSON de la page de téléchargement de nvidia.com, sans rien envoyer sur votre PC. NVIDIA ne le documente pas : s'il change, AJour le signale. Seules les GeForce de bureau couvertes par le pilote actuel sont prises en charge, pas les portables. Le fichier (environ 1 Go) doit porter la signature de NVIDIA, puis la fenêtre d'installation de NVIDIA s'ouvre.
+- **AMD** : aucun service officiel ne donne la dernière version des pilotes de chipset. AJour affiche la version installée et ouvre la page d'AMD qui correspond à la carte mère.
 - **Logiciels** : seul le catalogue « winget » est interrogé, pas le Microsoft Store. winget refuse un installateur dont le SHA-256 diffère du catalogue. Certains éditeurs refusent l'installation en administrateur ; AJour le signale.
 - **Fichier annexe** : à la première recherche de logiciels, AJour pose un petit fichier masqué (`Microsoft.Management.Deployment.winmd`) à côté de lui. Windows l'exige pour joindre winget depuis un programme administrateur.
 - **Signature** : aucune option ne la contourne. Windows refuse les pilotes non signés.

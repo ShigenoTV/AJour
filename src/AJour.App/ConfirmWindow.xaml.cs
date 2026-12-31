@@ -16,7 +16,8 @@ public sealed record ConfirmRequest(string Heading, string Notice, IEnumerable<s
         var pending = updates.Where(u => !u.EulaAccepted).ToList();
         return new(
             updates.Count == 1 ? "Installer ce pilote ?" : $"Installer ces {updates.Count} pilotes ?",
-            "Un point de restauration est créé juste avant l'installation. S'il échoue, rien n'est installé. L'écran peut clignoter et le réseau se couper un instant. Windows ne redémarrera pas tout seul.",
+            "Un point de restauration est créé juste avant l'installation. S'il échoue, rien n'est installé. L'écran peut clignoter et le réseau se couper un instant. Windows ne redémarrera pas tout seul."
+                + (updates.Any(u => u.OpensInstaller) ? " La fenêtre d'installation de NVIDIA s'ouvrira ensuite : c'est elle qui présente la licence et les options." : ""),
             updates.Select(u => u.Title))
         {
             Warning = updates.Any(u => u.Comparison == UpdateComparison.Older)

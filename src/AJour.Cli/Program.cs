@@ -79,7 +79,8 @@ internal static partial class Program
         using var service = new UpdateService(safety);
         var drivers = service.Scan();
         PrintDrivers(drivers);
-        Export(options, safety, drivers, null);
+        PrintPc(service.Pc);
+        Export(options, safety, drivers, null, pc: service.Pc);
         return Ok;
     }
 
@@ -89,7 +90,8 @@ internal static partial class Program
         var drivers = service.Scan();
         var updates = service.Check();
         PrintUpdates(updates);
-        Export(options, safety, drivers, updates);
+        PrintPc(service.Pc);
+        Export(options, safety, drivers, updates, pc: service.Pc);
         return Ok;
     }
 
@@ -126,7 +128,10 @@ internal static partial class Program
     private static int Apps(Options options, SafetyManager safety)
     {
         var updates = new SoftwareService(safety).CheckAsync().GetAwaiter().GetResult();
-        PrintApps(updates);
+        var ignored = new IgnoreList(IgnoreList.DefaultPath, safety);
+        PrintApps([.. updates.Where(u => !ignored.Contains(u))]);
+        if (updates.Count(ignored.Contains) is > 0 and var hidden)
+            Console.WriteLine($"{hidden} mise(s) à jour masquée(s), car ignorée(s) dans l'interface d'AJour.");
         Export(options, safety, [], null, updates);
         return Ok;
     }
@@ -136,7 +141,10 @@ internal static partial class Program
         if (options.Apply && !RequireElevation(safety)) return NotElevated;
 
         var service = new SoftwareService(safety);
-        var selected = options.Select(service.CheckAsync().GetAwaiter().GetResult());
+        var updates = service.CheckAsync().GetAwaiter().GetResult();
+        // Un logiciel ignoré n'est mis à jour que s'il est nommé avec --id.
+        var ignored = new IgnoreList(IgnoreList.DefaultPath, safety);
+        var selected = options.Select(options.Ids.Length > 0 ? updates : [.. updates.Where(u => !ignored.Contains(u))]);
         PrintApps(selected);
         if (selected.Count == 0) return Ok;
         if (!options.Apply)
@@ -227,6 +235,14 @@ internal static partial class Program
         Console.WriteLine();
     }
 
+    private static void PrintPc(PcInfo? pc)
+    {
+        if (pc is null) return;
+        Console.WriteLine();
+        Console.WriteLine(pc);
+        if (pc.ChipsetPage is { } page) Console.WriteLine($"Derniers pilotes de chipset : {page}");
+    }
+
     private static void PrintUpdates(IReadOnlyList<UpdateInfo> updates)
     {
         Console.WriteLine();
@@ -236,10 +252,10 @@ internal static partial class Program
             return;
         }
         ConsoleTable.Write(
-            ["ID", "Mise à jour", "Périphérique", "Installé", "Proposé", "Comparaison", "Taille max"],
+            ["ID", "Source", "Mise à jour", "Périphérique", "Installé", "Proposé", "Comparaison", "Taille max"],
             updates.Select(u => new[]
             {
-                u.UpdateId[..Math.Min(8, u.UpdateId.Length)], u.Title, u.InstalledDevice,
+                u.UpdateId[..Math.Min(8, u.UpdateId.Length)], u.Source, u.Title, u.InstalledDevice,
                 $"{u.InstalledVersion ?? "?"} ({u.InstalledDate.Text() ?? "?"})",
                 $"{u.VersionFromTitle ?? "?"} ({u.Date.Text() ?? "?"})",
                 u.Comparison.Text(),
@@ -282,11 +298,11 @@ internal static partial class Program
     }
 
     private static void Export(Options options, SafetyManager safety, IReadOnlyList<DriverInfo> drivers, IReadOnlyList<UpdateInfo>? updates,
-        IReadOnlyList<SoftwareUpdate>? software = null)
+        IReadOnlyList<SoftwareUpdate>? software = null, PcInfo? pc = null)
     {
         if (options.ExportPath is null) return;
         string path = Path.GetFullPath(options.ExportPath);
-        ExportReport.Save(path, drivers, updates, software);
+        ExportReport.Save(path, drivers, updates, software, pc);
         safety.Log($"Export JSON : {path}");
     }
 

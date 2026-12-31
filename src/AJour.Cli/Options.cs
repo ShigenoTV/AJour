@@ -15,11 +15,11 @@ internal sealed record Options
     public bool NoRestorePoint { get; init; }
 
     public const string Help = """
-        AJour : mise à jour des pilotes (Windows Update) et des logiciels (winget)
+        AJour : mise à jour des pilotes (Windows Update, NVIDIA) et des logiciels (winget)
 
         Commandes
           scan                       Liste les périphériques et leurs pilotes (par défaut)
-          check                      Cherche les mises à jour proposées par Windows Update
+          check                      Cherche les mises à jour proposées par Windows Update et NVIDIA
           install                    Installe les mises à jour choisies (simulation sans --apply)
           install-package <fichier>  Installe un paquet .zip ou .cab (simulation sans --apply)
           apps                       Cherche les mises à jour de logiciels
@@ -28,7 +28,7 @@ internal sealed record Options
         Options
           --export <fichier.json>    Exporte le résultat en JSON (scan, check et apps)
           --id <id[,id...]>          Mises à jour à installer (pour un pilote, le début suffit)
-          --all                      Toutes, sauf pilotes plus anciens et logiciels de version inconnue
+          --all                      Toutes, sauf pilotes plus anciens et logiciels ignorés ou de version inconnue
           --sha256 <empreinte>       Empreinte attendue, obligatoire avec install-package
           --apply                    Installe réellement ; sans cette option, rien n'est modifié
           --yes                      Ne demande pas de confirmation

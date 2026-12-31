@@ -39,11 +39,14 @@ public enum UpdateComparison
     Older,
 }
 
-/// <summary>Une mise à jour de pilote proposée par Windows Update.</summary>
+/// <summary>Une mise à jour de pilote proposée par Windows Update ou par le fabricant.</summary>
 public sealed record UpdateInfo
 {
     public required string UpdateId { get; init; }
     public required string Title { get; init; }
+    public string Source { get; init; } = "Windows Update";
+    /// <summary>Vrai si l'installation passe par la fenêtre du fabricant au lieu d'être silencieuse.</summary>
+    public bool OpensInstaller { get; init; }
     public string? DriverClass { get; init; }
     public string? Provider { get; init; }
     public string? HardwareId { get; init; }
@@ -97,12 +100,13 @@ public sealed record ExportReport(
     string OsVersion,
     IReadOnlyList<DriverInfo> Drivers,
     IReadOnlyList<UpdateInfo>? AvailableUpdates,
-    IReadOnlyList<SoftwareUpdate>? SoftwareUpdates = null)
+    IReadOnlyList<SoftwareUpdate>? SoftwareUpdates = null,
+    PcInfo? Pc = null)
 {
     public static void Save(string path, IReadOnlyList<DriverInfo> drivers,
-        IReadOnlyList<UpdateInfo>? updates, IReadOnlyList<SoftwareUpdate>? software = null)
+        IReadOnlyList<UpdateInfo>? updates, IReadOnlyList<SoftwareUpdate>? software = null, PcInfo? pc = null)
     {
-        var report = new ExportReport(DateTimeOffset.Now, Environment.OSVersion.VersionString, drivers, updates, software);
+        var report = new ExportReport(DateTimeOffset.Now, Environment.OSVersion.VersionString, drivers, updates, software, pc);
         using var stream = File.Create(path);
         JsonSerializer.Serialize(stream, report, ReportJsonContext.Readable.ExportReport);
     }
