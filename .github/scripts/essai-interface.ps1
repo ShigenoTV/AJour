@@ -1,0 +1,40 @@
+# Lance l'interface, clique sur « Analyser mon PC » et vérifie que des périphériques s'affichent.
+# Rien n'est installé : seule l'analyse, en lecture seule, est déclenchée.
+param([string]$Exe, [string]$Capture)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+
+$app = Start-Process (Resolve-Path $Exe) -PassThru
+try {
+    $byName = { param($name) New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, $name) }
+    $byPid = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
+
+    $window = $null
+    for ($i = 0; $i -lt 60 -and -not $window; $i++) {
+        Start-Sleep 1
+        if ($app.HasExited) { throw "AJour s'est arrêté (code $($app.ExitCode))" }
+        $window = [Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $byPid)
+    }
+    if (-not $window) { throw "La fenêtre n'est pas apparue" }
+
+    $button = $window.FindFirst('Descendants', (& $byName 'Analyser mon PC'))
+    $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+
+    $boxes = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::ListItem)
+    $count = 0
+    for ($i = 0; $i -lt 60 -and $count -eq 0; $i++) {
+        Start-Sleep 1
+        if ($app.HasExited) { throw "AJour s'est arrêté (code $($app.ExitCode))" }
+        $count = $window.FindAll('Descendants', $boxes).Count
+    }
+    Start-Sleep 2
+    $screen = [Windows.Forms.SystemInformation]::VirtualScreen
+    $image = New-Object Drawing.Bitmap $screen.Width, $screen.Height
+    [Drawing.Graphics]::FromImage($image).CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
+    $image.Save([IO.Path]::Combine($PWD, $Capture))
+    Write-Host "$count périphériques visibles dans la liste"
+    if ($count -eq 0) { throw "Aucun périphérique affiché" }
+}
+finally {
+    if (-not $app.HasExited) { $app.Kill() }
+}
