@@ -9,6 +9,10 @@
     <ProjectReference Include="../AJour.Core/AJour.Core.csproj" />
     <!-- API officielle de winget (Microsoft). On n'utilise que ses types : la DLL native du paquet,
          réservée à un autre mode d'activation, est exclue. -->
-    <PackageReference Include="Microsoft.WindowsPackageManager.ComInterop" Version="1.29.380" ExcludeAssets="build;native" />
+    <PackageReference Include="Microsoft.WindowsPackageManager.ComInterop" Version="1.29.380" ExcludeAssets="build;native"
+                      GeneratePathProperty="true" />
+    <!-- Description des interfaces winget, posée à côté du .exe à l'exécution (voir WingetFactory). -->
+    <EmbeddedResource Include="$(PkgMicrosoft_WindowsPackageManager_ComInterop)/lib/uap10.0/Microsoft.Management.Deployment.winmd"
+                      LogicalName="winget.winmd" />
   </ItemGroup>
 </Project>

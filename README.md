@@ -98,4 +98,5 @@ Ouvrez un terminal **administrateur**. Depuis un terminal normal, Windows demand
 - **Point de restauration** : s'il ne peut pas être créé (Protection du système désactivée, par exemple), rien n'est installé, sauf avec `--no-restore-point`. Le programme lève un instant la limite Windows d'un point par 24 h, puis remet le réglage d'origine.
 - **Pilotes interactifs** : ceux qui peuvent demander une saisie sont ignorés et signalés.
 - **Logiciels** : seul le catalogue « winget » est interrogé, pas le Microsoft Store. winget refuse un installateur dont le SHA-256 diffère du catalogue. Certains éditeurs refusent l'installation en administrateur ; AJour le signale.
+- **Fichier annexe** : à la première recherche de logiciels, AJour pose un petit fichier masqué (`Microsoft.Management.Deployment.winmd`) à côté de lui. Windows l'exige pour joindre winget depuis un programme administrateur.
 - **Signature** : aucune option ne la contourne. Windows refuse les pilotes non signés.

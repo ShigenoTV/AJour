@@ -90,7 +90,9 @@ public sealed class SoftwareService(SafetyManager safety) : ISoftwareService
         if (!SafetyManager.IsElevated) return new InstallOutcome(OutcomeKind.Blocked, "droits administrateur requis", []);
 
         var results = new List<InstallResult>();
-        var selected = ids.Where(_found.ContainsKey).Select(id => _found[id]).ToList();
+        var selected = ids.Where(_found.ContainsKey).Select(id => _found[id])
+            // winget redémarre quand il se met à jour lui-même : toujours en dernier.
+            .OrderBy(f => f.Info.Id.Equals("Microsoft.AppInstaller", StringComparison.OrdinalIgnoreCase)).ToList();
         int total = selected.Count + 1;
         progress?.Invoke(new InstallProgress(0, total, restorePoint ? "Création du point de restauration" : "Préparation"));
         if (UpdateService.TryRestorePoint(safety, restorePoint) is { } error)

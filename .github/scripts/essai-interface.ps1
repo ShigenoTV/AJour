@@ -27,7 +27,15 @@ try {
         if ($app.HasExited) { throw "AJour s'est arrêté (code $($app.ExitCode))" }
         $count = $window.FindAll('Descendants', $boxes).Count
     }
-    Start-Sleep 2
+
+    # L'onglet affiche « Logiciels (n) » dès que winget propose au moins une mise à jour.
+    $tabs = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::TabItem)
+    $software = ''
+    for ($i = 0; $i -lt 60 -and $software -notmatch '\d'; $i++) {
+        Start-Sleep 1
+        $software = $window.FindAll('Descendants', $tabs) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -like 'Logiciels*' }
+    }
+    Write-Host "Onglet : $software"
     $screen = [Windows.Forms.SystemInformation]::VirtualScreen
     $image = New-Object Drawing.Bitmap $screen.Width, $screen.Height
     [Drawing.Graphics]::FromImage($image).CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
