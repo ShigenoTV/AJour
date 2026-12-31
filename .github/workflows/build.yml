@@ -1,116 +1,17 @@
-name: Compilation
-
-# Chaque envoi est compilé et testé sous Windows.
-# Sur main, une release est publiée dès que <Version> change dans Directory.Build.props.
-on:
-  push:
-    branches: ['**']
-  pull_request:
-
-permissions:
-  contents: read
-
-env:
-  CibleNet: net10.0-windows # .NET encore pris en charge par Microsoft
-  DOTNET_NOLOGO: true
-  DOTNET_CLI_TELEMETRY_OPTOUT: true
-
+name: Sonde
+on: { push: { branches: [sonde-winget] } }
+permissions: { contents: read }
 jobs:
-  windows:
+  sonde:
     runs-on: windows-latest
-    timeout-minutes: 30
-    outputs:
-      version: ${{ steps.exe.outputs.version }}
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Tests
-        run: dotnet test tests/AJour.Tests -c Release
-
-      - name: Génération des .exe
-        id: exe
-        shell: pwsh
+      - shell: pwsh
         run: |
-          foreach ($projet in 'App', 'Cli') {
-            dotnet publish "src/AJour.$projet" -c Release -r win-x64 -o publish
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
-          $version = dotnet msbuild src/AJour.App -getProperty:Version
-          "version=$($version.Trim())" >> $env:GITHUB_OUTPUT
-          Get-ChildItem publish/*.exe | ForEach-Object {
-            "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
-          } | Set-Content publish/SHA256SUMS.txt
-          Get-Content publish/SHA256SUMS.txt
-
-      # En lecture seule : rien n'est installé sur la machine.
-      - name: Essai de l'inventaire (WMI)
-        shell: pwsh
-        run: |
-          ./publish/AJour.Cli.exe scan --export drivers.json
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $n = (Get-Content drivers.json -Raw | ConvertFrom-Json).drivers | Where-Object { $_.version -and $_.hardwareIds.Count }
-          if (-not $n) { throw "Aucun pilote avec version et identifiant matériel" }
-
-      # Windows Update peut être indisponible sur les machines de GitHub : ne bloque pas.
-      - name: Essai de la recherche (Windows Update)
-        shell: pwsh
-        continue-on-error: true
-        timeout-minutes: 8
-        run: ./publish/AJour.Cli.exe check
-
-      # Une ancienne version de jq est installée puis mise à jour pour de vrai : la machine de GitHub
-      # est jetable. Ne bloque pas, car winget peut y être indisponible.
-      - name: Essai des logiciels (winget)
-        shell: pwsh
-        continue-on-error: true
-        timeout-minutes: 8
-        run: |
-          winget --version
-          winget install --id jqlang.jq --version 1.7 --exact --silent --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity
-          ./publish/AJour.Cli.exe apps
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          ./publish/AJour.Cli.exe apps-install --id jqlang.jq --apply --yes --no-restore-point
-          $code = $LASTEXITCODE
+          dotnet publish sonde -c Release -o out
+          Get-ChildItem out -Recurse -File | Select-Object -Expand Name
+          winget install --id jqlang.jq --version 1.7 --exact --silent --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity | Select-Object -Last 2
+          foreach ($v in 'A','C','B') { "=== $v"; $p = Start-Process out/sonde.exe $v -NoNewWindow -PassThru; if (-not $p.WaitForExit(150000)) { $p.Kill(); 'TIMEOUT' }; "code $($p.ExitCode)" }
           winget list --id jqlang.jq --exact --source winget --disable-interactivity
-          exit $code
-
-      - name: Essai de l'interface graphique
-        shell: pwsh
-        run: ./.github/scripts/essai-interface.ps1 publish/AJour.exe capture.png
-
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: AJour
-          path: |
-            publish/
-            capture.png
-            drivers.json
-
-  release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: windows
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TAG: v${{ needs.windows.outputs.version }}
-    steps:
-      - name: Cette version est-elle déjà publiée ?
-        id: existe
-        run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then echo "oui=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/download-artifact@v8
-        if: steps.existe.outputs.oui != 'true'
-        with:
-          name: AJour
-      - name: Publication
-        if: steps.existe.outputs.oui != 'true'
-        run: >
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "AJour ${TAG#v}" --generate-notes
-          publish/AJour.exe publish/AJour.Cli.exe publish/SHA256SUMS.txt
+          exit 0

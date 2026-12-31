@@ -1,0 +1,17 @@
+using System.Runtime.InteropServices;using Microsoft.Management.Deployment;
+unsafe static class P{
+[DllImport("ole32")]static extern int CoCreateInstance(in Guid c,nint o,uint x,in Guid i,out nint p);
+static readonly Guid Insp=new("AF86E2E0-B12D-4C6A-9C5A-D7AA65101E90"),CF=new("00000001-0000-0000-C000-000000000046");
+static nint Co(string c){int h=CoCreateInstance(new(c),0,0x4000004,Insp,out var p);Marshal.ThrowExceptionForHR(h);return p;}
+static nint lib;
+static nint In(string c){var f=(delegate* unmanaged<Guid*,Guid*,nint*,int>)NativeLibrary.GetExport(lib,"DllGetClassObject");Guid g=new(c),i=CF,n=Insp;nint cf,o;Marshal.ThrowExceptionForHR(f(&g,&i,&cf));Marshal.ThrowExceptionForHR(((delegate* unmanaged<nint,nint,Guid*,nint*,int>)(*(void***)cf)[3])(cf,0,&n,&o));return o;}
+static async Task Try(string n,Func<PackageManager> m,Func<CreateCompositePackageCatalogOptions> co,Func<FindPackagesOptions> fo,Func<InstallOptions> io,bool up){string s="mgr";var t=System.Diagnostics.Stopwatch.StartNew();try{var mgr=m();s="ref";var r=mgr.GetPredefinedPackageCatalog(PredefinedPackageCatalog.OpenWindowsCatalog);s="opts";var o=co();s="behav";o.CompositeSearchBehavior=CompositeSearchBehavior.LocalCatalogs;s="add";o.Catalogs.Add(r);s="create";var c=mgr.CreateCompositePackageCatalog(o);s="connect";var k=await c.ConnectAsync();s="find "+k.Status;var res=await k.PackageCatalog.FindPackagesAsync(fo());s="read "+res.Status;Console.WriteLine($"{n}: {res.Matches.Count} matches");CatalogPackage jq=null;for(int i=0;i<res.Matches.Count;i++){var p=res.Matches[i].CatalogPackage;if(p.IsUpdateAvailable){Console.WriteLine($"   {p.Id} | {p.Name} | {p.InstalledVersion?.Version} -> {p.DefaultInstallVersion?.Version} | {p.DefaultInstallVersion?.GetCatalogPackageMetadata()?.Publisher}");if(p.Id=="jqlang.jq")jq=p;}}
+if(up&&jq!=null){s="upgrade";var q=io();q.PackageInstallMode=PackageInstallMode.Silent;q.AcceptPackageAgreements=true;var u=mgr.UpgradePackageAsync(jq,q);u.Progress=(_,pp)=>Console.WriteLine($"   {pp.State} {pp.DownloadProgress}");var z=await u;Console.WriteLine($"   UPGRADE {z.Status} {z.ExtendedErrorCode?.HResult:X} {z.InstallerErrorCode}");}
+Console.WriteLine($"{n}: OK {t.Elapsed}");}catch(Exception e){Console.WriteLine($"{n}: ECHEC a [{s}] {t.Elapsed} {e.GetType().Name} {e.HResult:X} {e.Message}\n{e.StackTrace}");}}
+const string M="C53A4F16-787E-42A4-B304-29EFFB4BF597",F="572DED96-9C60-4526-8F92-EE7D91D38C1A",C="526534B8-7E46-47C8-8416-B1685C327D37",I="1095F097-EB96-453B-B4E6-1613637F3B14";
+static async Task Main(string[] a){Console.WriteLine($"apt={Thread.CurrentThread.GetApartmentState()} elev={Environment.IsPrivilegedProcess}");
+if(a[0]=="A")await Try("A clsid",()=>PackageManager.FromAbi(Co(M)),()=>CreateCompositePackageCatalogOptions.FromAbi(Co(C)),()=>FindPackagesOptions.FromAbi(Co(F)),()=>InstallOptions.FromAbi(Co(I)),false);
+if(a[0]=="B")await Try("B new",()=>new(),()=>new(),()=>new(),()=>new(),true);
+if(a[0]=="C"){lib=NativeLibrary.Load(Path.Combine(AppContext.BaseDirectory,"inproc","Microsoft.Management.Deployment.InProc.dll"));
+foreach(var ids in new[]{new[]{M,C,F,I},new[]{"2DDE4456-64D9-4673-8F7E-A4F19A2E6CC3","6EE9DB69-AB48-4E72-A474-33A924CD23B3","96B9A53A-9228-4DA0-B013-BB1B2031AB3D","44FE0580-62F7-44D4-9E91-AA9614AB3E86"}})await Try("C inproc "+ids[0][..4],()=>PackageManager.FromAbi(In(ids[0])),()=>CreateCompositePackageCatalogOptions.FromAbi(In(ids[1])),()=>FindPackagesOptions.FromAbi(In(ids[2])),()=>InstallOptions.FromAbi(In(ids[3])),true);}
+}}
