@@ -6,7 +6,7 @@ Application Windows 11 x64 : inventaire des pilotes, recherche des mises à jour
 
 Le dernier `AJour.exe` est dans les [Releases](https://github.com/ShigenoTV/AJour/releases/latest). Il n'est pas signé : SmartScreen peut afficher un avertissement au premier lancement. `SHA256SUMS.txt` permet de vérifier le fichier.
 
-Pour publier une nouvelle version, il suffit d'envoyer un tag ; GitHub compile, teste, puis crée la release :
+Pour publier une nouvelle version, créez une release avec un nouveau tag depuis la page Releases, ou envoyez un tag. GitHub compile, teste, puis ajoute les fichiers à la release (environ 3 minutes) :
 
 ```powershell
 git tag v0.3.0
