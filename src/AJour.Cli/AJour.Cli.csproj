@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>$(CibleNet)</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AJour</RootNamespace>
+    <AssemblyName>AJour.Cli</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Élévation administrateur demandée par Windows (UAC) au lancement. -->
+    <ApplicationManifest>../app.manifest</ApplicationManifest>
+    <!-- Les dates sont toujours affichées en AAAA-MM-JJ : pas besoin des données ICU. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <!-- Réglages appliqués uniquement avec un RuntimeIdentifier (dotnet publish -r win-x64). -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+  <!-- Mode par défaut : fichier unique « trimmed ». Désactivé si -p:PublishAot=true. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != '' and '$(PublishAot)' != 'true'">
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishTrimmed>true</PublishTrimmed>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../AJour.Core/AJour.Core.csproj" />
+    <InternalsVisibleTo Include="AJour.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>$(CibleNet)</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>AJour.App</RootNamespace>
+    <AssemblyName>AJour</AssemblyName>
+    <ApplicationManifest>../app.manifest</ApplicationManifest>
+    <!-- ThemeMode (style Windows 11, clair ou sombre) est encore marqué « expérimental » par WPF. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+  </PropertyGroup>
+
+  <!-- Un seul .exe autonome. WPF ne prend pas en charge le trimming : le fichier est donc plus gros
+       que la CLI. Version légère (demande le .NET Desktop Runtime) : -p:Autonome=false -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <Autonome Condition="'$(Autonome)' == ''">true</Autonome>
+    <SelfContained>$(Autonome)</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>$(Autonome)</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>$(Autonome)</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../AJour.Core/AJour.Core.csproj" />
+  </ItemGroup>
+
+</Project>

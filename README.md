@@ -1,0 +1,88 @@
+# AJour
+
+Application Windows 11 x64 : inventaire des pilotes, recherche des mises à jour via Windows Update, installation avec point de restauration. Deux programmes partagent le même cœur : une interface graphique et une ligne de commande.
+
+## Arborescence
+
+```
+AJour/
+├── README.md
+├── Directory.Build.props       réglages communs, version de .NET
+├── nuget.config                source des paquets : nuget.org
+├── src/
+│   ├── app.manifest            requireAdministrator, commun aux deux programmes
+│   ├── AJour.Core/             le cœur, sans aucun affichage
+│   │   ├── DriverScanner.cs    module 1 : inventaire (WMI)
+│   │   ├── UpdateChecker.cs    module 2 : recherche (Windows Update Agent)
+│   │   ├── SafetyManager.cs    module 3 : élévation, point de restauration, journal
+│   │   ├── DriverInstaller.cs  module 4 : téléchargement, SHA-256, installation
+│   │   ├── UpdateService.cs    enchaîne les 4 modules avec les garde-fous
+│   │   ├── Com.cs              client COM partagé par WMI et Windows Update
+│   │   └── Models.cs           données et export JSON
+│   ├── AJour.App/              interface graphique (WPF)
+│   └── AJour.Cli/              ligne de commande
+└── tests/AJour.Tests/          tests de la logique pure (xUnit)
+```
+
+## Compiler
+
+Le SDK .NET 9 ou 10 suffit : `winget install Microsoft.DotNet.SDK.10`. Depuis la racine du dépôt :
+
+```powershell
+# Interface graphique, un seul .exe autonome
+dotnet publish src/AJour.App -c Release -r win-x64 -o publish
+
+# Interface graphique légère (demande le .NET Desktop Runtime sur le PC)
+dotnet publish src/AJour.App -c Release -r win-x64 -o publish-leger -p:Autonome=false
+
+# Ligne de commande (environ 11 Mo, .NET inclus)
+dotnet publish src/AJour.Cli -c Release -r win-x64 -o publish
+
+# Tests (nécessitent le runtime de la version ciblée)
+dotnet test tests/AJour.Tests -p:CibleNet=net10.0-windows
+```
+
+Ajoutez `-p:CibleNet=net10.0-windows` à n'importe quelle commande pour passer en .NET 10. C'est recommandé : le support de .NET 8 et 9 a pris fin le 10 novembre 2026. .NET 8 n'est pas pris en charge, car `Com.cs` utilise `ComVariant`, apparu avec .NET 9.
+
+La ligne de commande est prévue pour Native AOT (`-p:PublishAot=true`), variante non testée. WPF ne prend en charge ni AOT ni le trimming.
+
+## Interface graphique
+
+1. **Analyser mon PC** liste les pilotes et interroge Windows Update. Rien n'est modifié.
+2. Cochez les mises à jour. Celles qui sont plus récentes ou qui comblent un pilote manquant sont cochées d'office.
+3. **Installer la sélection** demande confirmation, télécharge, crée un point de restauration, puis installe.
+
+Il n'y a pas de mode simulation ici : tout ce qui précède la confirmation est en lecture seule. Le point de restauration est obligatoire.
+
+## Ligne de commande
+
+Ouvrez un terminal **administrateur**. Depuis un terminal normal, Windows demande l'élévation et ouvre une seconde fenêtre.
+
+```powershell
+.\AJour.Cli.exe scan --export drivers.json
+.\AJour.Cli.exe check
+.\AJour.Cli.exe install --all                  # simulation
+.\AJour.Cli.exe install --id 1a2b3c4d --apply  # installation réelle
+.\AJour.Cli.exe install-package pilote.zip --sha256 <empreinte> --apply
+```
+
+`--help` donne toutes les options et les codes de sortie. Les journaux sont dans `C:\ProgramData\AJour\logs`.
+
+## Réel ou simulé (ligne de commande)
+
+| Fonction | Comportement |
+|---|---|
+| `scan`, `check`, `--export` | Réel, en lecture seule |
+| `install`, `install-package` sans `--apply` | Simulation : rien n'est installé |
+| `install --apply` | Réel : téléchargement, point de restauration, installation |
+| `install-package --apply` | Réel : SHA-256, point de restauration, `pnputil` |
+| Redémarrage | Jamais automatique, seulement signalé |
+| Retour arrière | Non inclus : utilisez le point de restauration ou le Gestionnaire de périphériques |
+
+## Limites à connaître
+
+- **SHA-256 et Windows Update** : l'API ne publie aucun SHA-256 de référence. L'agent Windows Update contrôle lui-même les fichiers ; le programme journalise leur SHA-256 comme trace. La comparaison à une empreinte attendue n'existe que pour `install-package`.
+- **Version proposée** : l'API ne donne que la date du pilote. La version affichée est lue dans le titre, et la comparaison se fait sur la date.
+- **Point de restauration** : s'il ne peut pas être créé (Protection du système désactivée, par exemple), rien n'est installé, sauf avec `--no-restore-point`. Le programme lève un instant la limite Windows d'un point par 24 h, puis remet le réglage d'origine.
+- **Pilotes interactifs** : ceux qui peuvent demander une saisie sont ignorés et signalés.
+- **Signature** : aucune option ne la contourne. Windows refuse les pilotes non signés.

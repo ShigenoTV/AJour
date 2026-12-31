@@ -1,0 +1,143 @@
+<Window x:Class="AJour.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AJour" Width="1040" Height="720" MinWidth="760" MinHeight="520"
+        WindowStartupLocation="CenterScreen">
+  <Grid Margin="24,20,24,16">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <!-- En-tête -->
+    <DockPanel Margin="0,0,0,16">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button x:Name="ExportButton" Content="Exporter en JSON" Margin="0,0,8,0" IsEnabled="False" Click="Export_Click" />
+        <Button x:Name="ScanButton" Content="Analyser mon PC" Click="Scan_Click" />
+      </StackPanel>
+      <StackPanel>
+        <TextBlock Text="Pilotes de ce PC" FontSize="24" FontWeight="SemiBold" />
+        <TextBlock x:Name="Summary" Margin="0,4,0,0" TextWrapping="Wrap"
+                   Text="Aucune analyse pour l'instant." />
+      </StackPanel>
+    </DockPanel>
+
+    <!-- Bandeau : erreur ou redémarrage requis -->
+    <Border x:Name="Banner" Grid.Row="1" Margin="0,0,0,12" Padding="14,10" CornerRadius="6"
+            BorderThickness="1" Visibility="Collapsed"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            Background="{DynamicResource SystemFillColorCautionBackgroundBrush}">
+      <DockPanel>
+        <Button x:Name="BannerButton" DockPanel.Dock="Right" Margin="12,0,0,0" Click="Banner_Click" />
+        <TextBlock x:Name="BannerText" TextWrapping="Wrap" VerticalAlignment="Center"
+                   AutomationProperties.LiveSetting="Assertive" />
+      </DockPanel>
+    </Border>
+
+    <TabControl x:Name="Tabs" Grid.Row="2">
+      <TabItem x:Name="UpdatesTab" Header="Mises à jour">
+        <Grid Margin="0,12,0,0">
+          <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center"
+                     TextAlignment="Center" TextWrapping="Wrap" MaxWidth="460" FontSize="14"
+                     Text="Cliquez sur « Analyser mon PC » pour lister vos pilotes et chercher les mises à jour proposées par Windows Update. L'analyse ne modifie rien." />
+          <ListBox x:Name="UpdateList" Visibility="Collapsed" HorizontalContentAlignment="Stretch"
+                   BorderThickness="0" Background="Transparent"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemContainerStyle>
+              <Style TargetType="ListBoxItem">
+                <!-- La case à cocher porte la sélection : pas de second surlignage. -->
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                      <ContentPresenter Margin="0,0,8,8" />
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Border Padding="14,12" CornerRadius="6" BorderThickness="1"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+                  <DockPanel>
+                    <CheckBox DockPanel.Dock="Left" VerticalAlignment="Center" MinWidth="32"
+                              IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanInstall}"
+                              AutomationProperties.Name="{Binding Info.Title}" />
+                    <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,0,0">
+                      <TextBlock x:Name="BadgeText" Text="{Binding Badge}" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                      <TextBlock Text="{Binding Size}" HorizontalAlignment="Right" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <StackPanel>
+                      <TextBlock Text="{Binding Device}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Info.Title}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Info.Title}" />
+                      <TextBlock Margin="0,6,0,0" TextWrapping="Wrap">
+                        <Run Text="Installé :" /> <Run Text="{Binding Installed, Mode=OneWay}" />
+                        <Run Text="  →  Proposé :" /> <Run Text="{Binding Offered, Mode=OneWay}" FontWeight="SemiBold" />
+                      </TextBlock>
+                      <TextBlock x:Name="SkipText" Text="{Binding SkipReason, StringFormat=Non installable ici : {0}}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+                <DataTemplate.Triggers>
+                  <DataTrigger Binding="{Binding SkipReason}" Value="{x:Null}">
+                    <Setter TargetName="SkipText" Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding Badge}" Value="Plus ancien">
+                    <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                  </DataTrigger>
+                </DataTemplate.Triggers>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+      </TabItem>
+
+      <TabItem Header="Tous les pilotes">
+        <DockPanel Margin="0,12,0,0">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <CheckBox x:Name="ProblemsOnly" DockPanel.Dock="Right" Content="Problèmes uniquement"
+                      Margin="16,0,0,0" VerticalAlignment="Center" Click="Filter_Changed" />
+            <Label Content="Filtrer :" Target="{Binding ElementName=FilterBox}" VerticalAlignment="Center" />
+            <TextBox x:Name="FilterBox" Margin="8,0,0,0" TextChanged="Filter_Changed" />
+          </DockPanel>
+          <DataGrid x:Name="DriverGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
+                    GridLinesVisibility="None" SelectionMode="Single" CanUserReorderColumns="False">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Périphérique" Binding="{Binding Name}" Width="2.2*" />
+              <DataGridTextColumn Header="Classe" Binding="{Binding DeviceClass}" Width="*" />
+              <DataGridTextColumn Header="Fournisseur" Binding="{Binding Provider}" Width="1.2*" />
+              <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="1.1*" />
+              <DataGridTextColumn Header="Date" Binding="{Binding Date, StringFormat=dd/MM/yyyy}" SortMemberPath="Date" Width="90" />
+              <DataGridTextColumn Header="Signé" Binding="{Binding IsSigned, Converter={x:Static local:SignedConverter.Instance}, TargetNullValue=?}"
+                                  xmlns:local="clr-namespace:AJour.App" Width="60" />
+              <DataGridTextColumn Header="État" Binding="{Binding Status}" Width="1.3*" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Header="Journal">
+        <DockPanel Margin="0,12,0,0">
+          <Button DockPanel.Dock="Bottom" HorizontalAlignment="Left" Margin="0,10,0,0"
+                  Content="Ouvrir le dossier des journaux" Click="OpenLogs_Click" />
+          <TextBox x:Name="LogBox" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                   VerticalContentAlignment="Top" AutomationProperties.Name="Journal" />
+        </DockPanel>
+      </TabItem>
+    </TabControl>
+
+    <!-- Pied : avancement et action principale -->
+    <DockPanel Grid.Row="3" Margin="0,16,0,0">
+      <Button x:Name="InstallButton" DockPanel.Dock="Right" Margin="16,0,0,0" MinWidth="190"
+              Content="Installer la sélection" IsEnabled="False" Click="Install_Click" />
+      <StackPanel VerticalAlignment="Center">
+        <TextBlock x:Name="StatusText" Text="Prêt." TextTrimming="CharacterEllipsis" />
+        <ProgressBar x:Name="Progress" Height="4" Margin="0,8,0,0" Visibility="Hidden" />
+      </StackPanel>
+    </DockPanel>
+  </Grid>
+</Window>

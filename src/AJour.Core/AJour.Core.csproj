@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(CibleNet)</TargetFramework>
+    <RootNamespace>AJour</RootNamespace>
+    <!-- Requis par LibraryImport et par la couche COM (Com.cs). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Signale dès le build tout code incompatible avec le trimming ou Native AOT. -->
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="AJour.Tests" />
+  </ItemGroup>
+</Project>
