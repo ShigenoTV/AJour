@@ -43,7 +43,11 @@ try {
         $tab = $window.FindAll('Descendants', $tabs) | Where-Object { $_.Current.Name -like 'Logiciels*' }
         $tab.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
         Start-Sleep 1
-        $window.FindFirst('Descendants', (& $byName 'Ignorer...')).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+        $ignore = $window.FindFirst('Descendants', (& $byName 'Ignorer...'))
+        # Le bouton est verrouillé tant que Windows Update n'a pas répondu.
+        for ($i = 0; $i -lt 300 -and -not $ignore.Current.IsEnabled; $i++) { Start-Sleep 1 }
+        Write-Host "Bouton « Ignorer » disponible après $i s"
+        $ignore.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
         $item = $null
         for ($i = 0; $i -lt 10 -and -not $item; $i++) {
             Start-Sleep 1
