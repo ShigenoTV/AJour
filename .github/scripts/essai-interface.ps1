@@ -36,6 +36,28 @@ try {
         $software = $window.FindAll('Descendants', $tabs) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -like 'Logiciels*' }
     }
     Write-Host "Onglet : $software"
+
+    # Ignorer un logiciel doit le retirer du compte et enregistrer le choix.
+    if ($software -match '\((\d+)\)') {
+        $before = [int]$Matches[1]
+        $tab = $window.FindAll('Descendants', $tabs) | Where-Object { $_.Current.Name -like 'Logiciels*' }
+        $tab.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        Start-Sleep 1
+        $window.FindFirst('Descendants', (& $byName 'Ignorer...')).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+        $item = $null
+        for ($i = 0; $i -lt 10 -and -not $item; $i++) {
+            Start-Sleep 1
+            # Le menu est une fenêtre à part.
+            $item = [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $byPid) |
+                ForEach-Object { $_.FindFirst('Descendants', (& $byName 'Ignorer toutes les versions')) } | Select-Object -First 1
+        }
+        if (-not $item) { throw "Le menu « Ignorer » ne s'est pas ouvert" }
+        $item.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Start-Sleep 2
+        $after = $window.FindAll('Descendants', $tabs) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -like 'Logiciels*' }
+        Write-Host "Après « Ignorer » : $after, enregistré : $(Get-Content "$env:ProgramData/AJour/logiciels-ignores.json" -Raw)"
+        if ($after -notmatch "\b$($before - 1)\b") { throw "Le logiciel ignoré est toujours compté" }
+    }
     $screen = [Windows.Forms.SystemInformation]::VirtualScreen
     $image = New-Object Drawing.Bitmap $screen.Width, $screen.Height
     [Drawing.Graphics]::FromImage($image).CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)

@@ -74,7 +74,8 @@ public sealed class DeviceRow : INotifyPropertyChanged
             return string.Join(", ", new[]
             {
                 _device.HasDriver ? _device.Provider : "Aucun pilote installé",
-                _device.HasDriver ? Describe(_device.Version, _device.Date) : null,
+                // La version au format de NVIDIA (621.47) se compare à celle proposée, pas celle de Windows.
+                _device.HasDriver ? Describe(Update is { OpensInstaller: true } ? Update.InstalledVersion : _device.Version, _device.Date) : null,
                 _device.IsSigned == false ? "pilote non signé" : null,
                 // L'état de droite parle alors de la mise à jour : le problème est rappelé ici.
                 HasUpdate && HasProblem ? _device.Status : null,

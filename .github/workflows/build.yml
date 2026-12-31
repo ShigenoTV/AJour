@@ -34,8 +34,6 @@ jobs:
       - name: Tests réels (signature, NVIDIA)
         continue-on-error: true
         timeout-minutes: 8
-        env:
-          AJOUR_TELECHARGER: ${{ github.ref == 'refs/heads/v0.4' && '1' || '0' }}
         run: dotnet test tests/AJour.Tests -c Release --no-build --filter "Reel=oui" --logger "console;verbosity=detailed"
 
       - name: Génération des .exe
