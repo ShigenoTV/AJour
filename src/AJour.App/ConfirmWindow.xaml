@@ -12,7 +12,7 @@
     <StackPanel>
       <TextBlock x:Name="Heading" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
       <ScrollViewer MaxHeight="180" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
-        <ItemsControl x:Name="Titles">
+        <ItemsControl x:Name="Items">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
               <TextBlock Text="{Binding StringFormat=• {0}}" TextWrapping="Wrap" Margin="0,2" />
@@ -20,16 +20,15 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </ScrollViewer>
-      <TextBlock x:Name="OlderWarning" Margin="0,12,0,0" TextWrapping="Wrap" Visibility="Collapsed"
-                 Foreground="{DynamicResource SystemFillColorCriticalBrush}"
-                 Text="Votre sélection contient un pilote plus ancien que celui déjà installé." />
-      <TextBlock Margin="0,12,0,0" TextWrapping="Wrap"
-                 Text="Un point de restauration est créé juste avant l'installation. S'il échoue, rien n'est installé. L'écran peut clignoter et le réseau se couper un instant. Windows ne redémarrera pas tout seul." />
+      <TextBlock x:Name="Warning" Margin="0,12,0,0" TextWrapping="Wrap" Visibility="Collapsed"
+                 Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
+      <TextBlock x:Name="Notice" Margin="0,12,0,0" TextWrapping="Wrap" />
+      <CheckBox x:Name="RestoreCheck" Margin="0,12,0,0" IsChecked="True" Content="Créer d'abord un point de restauration" />
       <StackPanel x:Name="EulaPanel" Margin="0,16,0,0" Visibility="Collapsed">
         <TextBox x:Name="EulaBox" IsReadOnly="True" TextWrapping="Wrap" Height="140"
                  VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
                  AutomationProperties.Name="Contrats de licence" />
-        <CheckBox x:Name="EulaCheck" Margin="0,8,0,0" Content="J'accepte les contrats de licence de ces pilotes" Click="Eula_Click" />
+        <CheckBox x:Name="EulaCheck" Margin="0,8,0,0" Content="J'accepte les contrats de licence ci-dessus" Click="Eula_Click" />
       </StackPanel>
     </StackPanel>
   </DockPanel>

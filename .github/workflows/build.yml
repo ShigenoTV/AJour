@@ -1,11 +1,10 @@
 name: Compilation
 
 # Chaque envoi est compilé et testé sous Windows.
-# Un tag de version (v0.2.0) publie en plus une release avec les .exe.
+# Sur main, une release est publiée dès que <Version> change dans Directory.Build.props.
 on:
   push:
     branches: ['**']
-    tags: ['v*']
   pull_request:
 
 permissions:
@@ -20,6 +19,8 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.exe.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -30,13 +31,15 @@ jobs:
         run: dotnet test tests/AJour.Tests -c Release
 
       - name: Génération des .exe
+        id: exe
         shell: pwsh
         run: |
-          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.0.0-dev' }
           foreach ($projet in 'App', 'Cli') {
-            dotnet publish "src/AJour.$projet" -c Release -r win-x64 -o publish "-p:Version=$version"
+            dotnet publish "src/AJour.$projet" -c Release -r win-x64 -o publish
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
+          $version = dotnet msbuild src/AJour.App -getProperty:Version
+          "version=$($version.Trim())" >> $env:GITHUB_OUTPUT
           Get-ChildItem publish/*.exe | ForEach-Object {
             "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
           } | Set-Content publish/SHA256SUMS.txt
@@ -58,6 +61,22 @@ jobs:
         timeout-minutes: 8
         run: ./publish/AJour.Cli.exe check
 
+      # Une ancienne version de jq est installée puis mise à jour pour de vrai : la machine de GitHub
+      # est jetable. Ne bloque pas, car winget peut y être indisponible.
+      - name: Essai des logiciels (winget)
+        shell: pwsh
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          winget --version
+          winget install --id jqlang.jq --version 1.7 --exact --silent --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity
+          ./publish/AJour.Cli.exe apps
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./publish/AJour.Cli.exe apps-install --id jqlang.jq --apply --yes --no-restore-point
+          $code = $LASTEXITCODE
+          winget list --id jqlang.jq --exact --source winget --disable-interactivity
+          exit $code
+
       - name: Essai de l'interface graphique
         shell: pwsh
         run: ./.github/scripts/essai-interface.ps1 publish/AJour.exe capture.png
@@ -72,23 +91,26 @@ jobs:
             drivers.json
 
   release:
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: windows
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.windows.outputs.version }}
     steps:
+      - name: Cette version est-elle déjà publiée ?
+        id: existe
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then echo "oui=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/download-artifact@v8
+        if: steps.existe.outputs.oui != 'true'
         with:
           name: AJour
       - name: Publication
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # La release existe déjà si le tag a été créé depuis la page « Releases » de GitHub.
-          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --title "AJour ${GITHUB_REF_NAME#v}" --generate-notes
-          fi
-          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber \
-            publish/AJour.exe publish/AJour.Cli.exe publish/SHA256SUMS.txt
+        if: steps.existe.outputs.oui != 'true'
+        run: >
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "AJour ${TAG#v}" --generate-notes
+          publish/AJour.exe publish/AJour.Cli.exe publish/SHA256SUMS.txt

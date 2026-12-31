@@ -82,6 +82,8 @@ public class LogicTests
     [InlineData("install-package a.zip")]
     [InlineData("install-package a.zip --sha256 abc")]
     [InlineData("supprimer")]
+    [InlineData("apps --all")]
+    [InlineData("apps-install --apply")]
     public void ArgumentsRefuses(string line) =>
         Assert.Throws<ArgumentException>(() => Options.Parse(line.Split(' ')));
 
@@ -141,5 +143,25 @@ public class LogicTests
     {
         Assert.Equal(expected, DeviceCategories.Of(deviceClass));
         Assert.True(DeviceCategories.Rank(expected) >= 0);
+    }
+
+    [Fact]
+    public void SelectionDesLogiciels()
+    {
+        SoftwareUpdate[] list =
+        [
+            new() { Id = "Mozilla.Firefox", Name = "Firefox", InstalledVersion = "1.0", AvailableVersion = "2.0" },
+            new() { Id = "Inconnu.Version", Name = "X", AvailableVersion = "2.0" },
+        ];
+        Assert.Equal(["Mozilla.Firefox"], Options.Parse(["apps-install", "--all"]).Select(list).Select(u => u.Id));
+        Assert.Equal(["Inconnu.Version"], Options.Parse(["apps-install", "--id", "inconnu.version"]).Select(list).Select(u => u.Id));
+        Assert.Throws<ArgumentException>(() => Options.Parse(["apps-install", "--id", "Mozilla"]).Select(list));
+    }
+
+    [Fact]
+    public void ErreursWinget()
+    {
+        Assert.Contains("fermez-le", SoftwareErrors.Describe("InstallError", unchecked((int)0x8A150101), 0));
+        Assert.Equal("échec de winget (InstallError), code de l'installateur 1603", SoftwareErrors.Describe("InstallError", 0, 1603));
     }
 }

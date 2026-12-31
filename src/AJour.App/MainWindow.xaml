@@ -18,7 +18,7 @@
         <Button x:Name="ScanButton" Content="Analyser mon PC" Click="Scan_Click" />
       </StackPanel>
       <StackPanel>
-        <TextBlock Text="Périphériques de ce PC" FontSize="24" FontWeight="SemiBold" />
+        <TextBlock Text="Mises à jour de ce PC" FontSize="24" FontWeight="SemiBold" />
         <TextBlock x:Name="Summary" Margin="0,4,0,0" TextWrapping="Wrap"
                    Text="Aucune analyse pour l'instant." />
       </StackPanel>
@@ -36,12 +36,12 @@
       </DockPanel>
     </Border>
 
-    <TabControl x:Name="Tabs" Grid.Row="2">
-      <TabItem Header="Périphériques">
+    <TabControl x:Name="Tabs" Grid.Row="2" SelectionChanged="Tabs_Changed">
+      <TabItem x:Name="DriversTab" Header="Périphériques">
         <Grid Margin="0,12,0,0">
           <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center"
                      TextAlignment="Center" TextWrapping="Wrap" MaxWidth="460" FontSize="14"
-                     Text="Cliquez sur « Analyser mon PC » pour lister vos périphériques et chercher les mises à jour proposées par Windows Update. L'analyse ne modifie rien." />
+                     Text="Cliquez sur « Analyser mon PC » pour lister vos périphériques et chercher les mises à jour de pilotes et de logiciels. L'analyse ne modifie rien." />
           <DockPanel x:Name="DevicePanel" Visibility="Collapsed">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,8,10">
               <ComboBox x:Name="ViewBox" DockPanel.Dock="Right" Width="230" Margin="12,0,0,0" SelectedIndex="0"
@@ -130,7 +130,53 @@
         </Grid>
       </TabItem>
 
-      <TabItem Header="Journal">
+      <TabItem x:Name="SoftwareTab" Header="Logiciels">
+        <Grid Margin="0,12,0,0">
+          <TextBlock x:Name="SoftwareEmptyText" HorizontalAlignment="Center" VerticalAlignment="Center"
+                     TextAlignment="Center" TextWrapping="Wrap" MaxWidth="460" FontSize="14"
+                     Text="Cliquez sur « Analyser mon PC » pour chercher les mises à jour de vos logiciels avec winget, l'outil de Microsoft." />
+          <DockPanel x:Name="SoftwarePanel" Visibility="Collapsed">
+            <CheckBox x:Name="AllSoftware" DockPanel.Dock="Top" Margin="0,0,0,8" Content="Tout sélectionner" Click="AllSoftware_Click" />
+            <ListBox x:Name="SoftwareList" HorizontalContentAlignment="Stretch" BorderThickness="0" Background="Transparent"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                  <Setter Property="Focusable" Value="False" />
+                  <Setter Property="Template">
+                    <Setter.Value>
+                      <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter />
+                      </ControlTemplate>
+                    </Setter.Value>
+                  </Setter>
+                </Style>
+              </ListBox.ItemContainerStyle>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <DockPanel Margin="0,7,8,7">
+                    <CheckBox x:Name="Check" DockPanel.Dock="Left" VerticalAlignment="Center" MinWidth="32" Width="32"
+                              IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Update.Name}" />
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Versions}" VerticalAlignment="Center" Margin="16,0,0,0" />
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Update.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Details}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
+                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                  </DockPanel>
+                  <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="False">
+                      <Setter TargetName="Check" Property="IsHitTestVisible" Value="False" />
+                      <Setter TargetName="Check" Property="Focusable" Value="False" />
+                    </DataTrigger>
+                  </DataTemplate.Triggers>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
+        </Grid>
+      </TabItem>
+
+      <TabItem x:Name="LogTab" Header="Journal">
         <DockPanel Margin="0,12,0,0">
           <Button DockPanel.Dock="Bottom" HorizontalAlignment="Left" Margin="0,10,0,0"
                   Content="Ouvrir le dossier des journaux" Click="OpenLogs_Click" />
@@ -143,7 +189,7 @@
     <!-- Pied : avancement et action principale -->
     <DockPanel Grid.Row="3" Margin="0,16,0,0">
       <Button x:Name="InstallButton" DockPanel.Dock="Right" Margin="16,0,0,0" MinWidth="190"
-              Content="Installer la sélection" IsEnabled="False" Click="Install_Click" />
+              Content="Installer les pilotes" IsEnabled="False" Click="Install_Click" />
       <StackPanel VerticalAlignment="Center">
         <TextBlock x:Name="StatusText" Text="Prêt." TextTrimming="CharacterEllipsis" />
         <ProgressBar x:Name="Progress" Height="4" Margin="0,8,0,0" Visibility="Hidden" />

@@ -62,6 +62,21 @@ public sealed record UpdateInfo
     public UpdateComparison Comparison { get; init; }
 }
 
+/// <summary>Une mise à jour de logiciel proposée par winget.</summary>
+public sealed record SoftwareUpdate
+{
+    /// <summary>Identifiant winget, par exemple « Mozilla.Firefox ».</summary>
+    public required string Id { get; init; }
+    public required string Name { get; init; }
+    public string? Publisher { get; init; }
+    /// <summary>Null si winget ne reconnaît pas la version installée.</summary>
+    public string? InstalledVersion { get; init; }
+    public required string AvailableVersion { get; init; }
+    /// <summary>Contrats que l'éditeur demande d'accepter avant l'installation.</summary>
+    [JsonIgnore]
+    public string? Agreements { get; init; }
+}
+
 public static class Labels
 {
     public static string Text(this UpdateComparison comparison) => comparison switch
@@ -81,11 +96,13 @@ public sealed record ExportReport(
     DateTimeOffset GeneratedAt,
     string OsVersion,
     IReadOnlyList<DriverInfo> Drivers,
-    IReadOnlyList<UpdateInfo>? AvailableUpdates)
+    IReadOnlyList<UpdateInfo>? AvailableUpdates,
+    IReadOnlyList<SoftwareUpdate>? SoftwareUpdates = null)
 {
-    public static void Save(string path, IReadOnlyList<DriverInfo> drivers, IReadOnlyList<UpdateInfo>? updates)
+    public static void Save(string path, IReadOnlyList<DriverInfo> drivers,
+        IReadOnlyList<UpdateInfo>? updates, IReadOnlyList<SoftwareUpdate>? software = null)
     {
-        var report = new ExportReport(DateTimeOffset.Now, Environment.OSVersion.VersionString, drivers, updates);
+        var report = new ExportReport(DateTimeOffset.Now, Environment.OSVersion.VersionString, drivers, updates, software);
         using var stream = File.Create(path);
         JsonSerializer.Serialize(stream, report, ReportJsonContext.Readable.ExportReport);
     }

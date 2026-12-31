@@ -17,16 +17,21 @@ public partial class MainWindow : Window
     private IReadOnlyList<DriverInfo> _drivers = [];
     private IReadOnlyList<UpdateInfo>? _updates; // null tant qu'aucune recherche n'a abouti
     private List<DeviceRow> _rows = [];
+    private readonly ISoftwareService _softwareService;
+    private IReadOnlyList<SoftwareUpdate>? _software;
+    private List<SoftwareRow> _softwareRows = [];
+    private string _driverSummary = "", _softwareSummary = "";
     private Action? _bannerAction;
     private bool _busy, _installing;
 
     /// <param name="createService">Appelé sur le thread STA, où le service restera utilisé.</param>
-    public MainWindow(SafetyManager safety, Func<IUpdateService> createService)
+    public MainWindow(SafetyManager safety, Func<IUpdateService> createService, ISoftwareService softwareService)
     {
         InitializeComponent();
         _safety = safety;
         _safety.Logged += OnLogged;
         _service = _worker.Run(createService);
+        _softwareService = softwareService;
 
         SetPrimary(ScanButton);
         if (safety.LogError is { } reason) AppendLog($"Journal indisponible : {reason}");
@@ -37,28 +42,81 @@ public partial class MainWindow : Window
     private async void Scan_Click(object sender, RoutedEventArgs e)
     {
         ShowBanner(null);
-        SetBusy("Analyse des périphériques...");
-        Tabs.SelectedIndex = 0;
+        SetBusy("Recherche des mises à jour. Cela peut prendre quelques minutes...");
+        if (Tabs.SelectedItem == LogTab) Tabs.SelectedItem = DriversTab;
+
+        // Les deux recherches sont indépendantes : l'échec de l'une n'empêche pas l'autre.
+        string?[] errors = await Task.WhenAll(ScanDrivers(), ScanSoftware());
+        string[] problems = [.. errors.OfType<string>()];
+        if (problems.Length > 0) ShowBanner(string.Join("\n", problems));
+        SetIdle(problems.Length == 0 ? "Analyse terminée." : "Analyse incomplète.");
+    }
+
+    /// <returns>Le message d'erreur, ou null si tout va bien.</returns>
+    private async Task<string?> ScanDrivers()
+    {
         try
         {
             var service = await _service;
             _drivers = await _worker.Run(service.Scan);
             // La liste s'affiche tout de suite, et reste là même si la recherche en ligne échoue ensuite.
             ShowDevices(null, CheckState.Pending);
-            StatusText.Text = "Recherche auprès de Windows Update. Cela peut prendre quelques minutes...";
-            var updates = await _worker.Run(service.Check);
-            ShowDevices(updates, CheckState.Done);
-            SetIdle("Analyse terminée.");
+            ShowDevices(await _worker.Run(service.Check), CheckState.Done);
+            return null;
         }
         catch (Exception ex)
         {
-            _safety.Log(ex.Message, LogLevel.Error);
-            _safety.LogToFile(ex.ToString(), LogLevel.Error);
             if (_drivers.Count > 0) ShowDevices(null, CheckState.Failed);
-            ShowBanner(ex.Message);
-            SetIdle("Analyse interrompue.");
+            return Report("Pilotes", ex);
         }
     }
+
+    /// <returns>Le message d'erreur, ou null si tout va bien.</returns>
+    private async Task<string?> ScanSoftware()
+    {
+        SoftwarePanel.Visibility = Visibility.Collapsed;
+        SoftwareEmptyText.Visibility = Visibility.Visible;
+        SoftwareEmptyText.Text = "Recherche des mises à jour de logiciels...";
+        try
+        {
+            ShowSoftware(await _softwareService.CheckAsync());
+            return null;
+        }
+        catch (Exception ex)
+        {
+            ShowSoftware(null);
+            return Report("Logiciels", ex);
+        }
+    }
+
+    private string Report(string what, Exception ex)
+    {
+        string message = $"{what} : {ex.Message}";
+        _safety.Log(message, LogLevel.Error);
+        _safety.LogToFile(ex.ToString(), LogLevel.Error);
+        return message;
+    }
+
+    /// <param name="updates">Null si la recherche a échoué.</param>
+    private void ShowSoftware(IReadOnlyList<SoftwareUpdate>? updates)
+    {
+        _software = updates;
+        _softwareRows = [.. (updates ?? []).Select(u => new SoftwareRow(u))];
+        foreach (var row in _softwareRows) row.PropertyChanged += (_, _) => RefreshActions();
+        SoftwareList.ItemsSource = _softwareRows;
+        SoftwarePanel.Visibility = _softwareRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SoftwareEmptyText.Visibility = _softwareRows.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        SoftwareEmptyText.Text = updates is null
+            ? "La recherche n'a pas abouti."
+            : "winget ne propose aucune mise à jour de logiciel.";
+        SoftwareTab.Header = _softwareRows.Count > 0 ? $"Logiciels ({_softwareRows.Count})" : "Logiciels";
+        _softwareSummary = updates is null ? "logiciels non vérifiés" : $"{Count(_softwareRows.Count, "logiciel")} à mettre à jour";
+        RefreshSummary();
+        RefreshActions();
+    }
+
+    private void RefreshSummary() =>
+        Summary.Text = string.Join(", ", new[] { _driverSummary, _softwareSummary }.Where(t => t.Length > 0));
 
     private void ShowDevices(IReadOnlyList<UpdateInfo>? updates, CheckState state)
     {
@@ -74,86 +132,115 @@ public partial class MainWindow : Window
         EmptyText.Text = "Aucun périphérique trouvé.";
 
         int problems = _drivers.Count(d => d.ProblemCode is > 0);
-        Summary.Text = $"{Count(_drivers.Count, "périphérique")}, {Count(problems, "problème")}" + state switch
+        DriversTab.Header = updates is { Count: > 0 } ? $"Périphériques ({updates.Count})" : "Périphériques";
+        _driverSummary = $"{Count(_drivers.Count, "périphérique")}, {Count(problems, "problème")}" + state switch
         {
-            CheckState.Pending => ", recherche des mises à jour en cours",
-            CheckState.Failed => ", mises à jour non vérifiées",
-            _ => updates is { Count: > 0 }
-                ? $", {updates.Count} mise{(updates.Count > 1 ? "s" : "")} à jour disponible{(updates.Count > 1 ? "s" : "")}"
-                : ", aucune mise à jour proposée par Windows Update",
+            CheckState.Pending => "",
+            CheckState.Failed => ", pilotes non vérifiés",
+            _ => $", {Count(updates?.Count ?? 0, "pilote")} à mettre à jour",
         };
+        RefreshSummary();
+        RefreshActions();
     }
 
     private static string Count(int n, string word) => $"{(n == 0 ? "aucun" : n)} {word}{(n > 1 ? "s" : "")}";
 
     // ---- Installation --------------------------------------------------------------------
 
+    private bool OnSoftwareTab => Tabs.SelectedItem == SoftwareTab;
+
     private async void Install_Click(object sender, RoutedEventArgs e)
     {
-        var selected = Selected().Select(r => r.Update!).ToList();
-        if (selected.Count == 0) return;
-        if (new ConfirmWindow(selected) { Owner = this }.ShowDialog() != true) return;
-
-        ShowBanner(null);
-        _installing = true;
-        SetBusy("Préparation...");
-        InstallOutcome? outcome = null;
-        try
-        {
-            var service = await _service;
-            string[] ids = [.. selected.Select(u => u.UpdateId)];
-            // La fenêtre de confirmation n'est validée qu'une fois les licences acceptées.
-            // Le point de restauration n'est pas optionnel dans l'interface graphique.
-            outcome = await _worker.Run(() => service.Install(ids, acceptEula: true, restorePoint: true,
-                p => Dispatcher.BeginInvoke(() => ShowProgress(p))));
-        }
-        catch (Exception ex)
-        {
-            _safety.Log(ex.Message, LogLevel.Error);
-            _safety.LogToFile(ex.ToString(), LogLevel.Error);
-            ShowBanner($"Installation interrompue : {ex.Message}");
-        }
-        _installing = false;
-
-        if (outcome is null) SetIdle("Installation interrompue.");
-        else
-        {
-            if (outcome.Kind == OutcomeKind.Completed) await RefreshInventory();
-            ShowOutcome(outcome, selected);
-        }
+        if (OnSoftwareTab) await InstallSoftware();
+        else await InstallDrivers();
     }
 
-    private void ShowOutcome(InstallOutcome outcome, List<UpdateInfo> selected)
+    private async Task InstallDrivers()
     {
-        switch (outcome.Kind)
+        var selected = SelectedDrivers().Select(r => r.Update!).ToList();
+        if (selected.Count == 0 || new ConfirmWindow(ConfirmRequest.ForDrivers(selected)) { Owner = this }.ShowDialog() != true) return;
+
+        string[] ids = [.. selected.Select(u => u.UpdateId)];
+        // La fenêtre de confirmation n'est validée qu'une fois les licences acceptées.
+        // Pour un pilote, le point de restauration n'est pas optionnel dans l'interface graphique.
+        var outcome = await RunInstall(async () =>
         {
-            case OutcomeKind.Blocked:
-                ShowBanner($"Installation impossible : {outcome.Message}.");
-                SetIdle("Rien n'a été installé.");
-                return;
-            case OutcomeKind.RestorePointFailed:
-                ShowBanner($"Point de restauration impossible : {outcome.Message}. Rien n'a été installé.",
-                    "Protection du système", () => Open(Path.Combine(Environment.SystemDirectory, "SystemPropertiesProtection.exe")));
-                SetIdle("Rien n'a été installé.");
-                return;
-        }
+            var service = await _service;
+            var result = await _worker.Run(() => service.Install(ids, acceptEula: true, restorePoint: true, PostProgress));
+            if (result.Kind == OutcomeKind.Completed) await RefreshInventory();
+            return result;
+        });
+        if (outcome is not { Kind: OutcomeKind.Completed }) return;
 
         // Les mises à jour installées disparaissent ; les échecs restent proposés, mais décochés
         // pour éviter une nouvelle tentative par inadvertance.
-        var failed = outcome.Results.Where(r => r.Status == InstallStatus.Failed).ToList();
-        int installed = outcome.Results.Count - failed.Count;
-        var failedTitles = failed.Select(f => f.Name).ToHashSet();
-        ShowDevices([.. (_updates ?? []).Where(u => !selected.Contains(u) || failedTitles.Contains(u.Title))], CheckState.Done);
+        var failed = outcome.Results.Where(r => r.Status == InstallStatus.Failed).Select(r => r.Name).ToHashSet();
+        ShowDevices([.. (_updates ?? []).Where(u => !selected.Contains(u) || failed.Contains(u.Title))], CheckState.Done);
         foreach (var row in _rows) row.IsSelected = false;
+        ShowResults(outcome, "pilote", "installé");
+    }
+
+    private async Task InstallSoftware()
+    {
+        var selected = _softwareRows.Where(r => r.IsSelected).Select(r => r.Update).ToList();
+        if (selected.Count == 0) return;
+        var confirm = new ConfirmWindow(ConfirmRequest.ForSoftware(selected)) { Owner = this };
+        if (confirm.ShowDialog() != true) return;
+
+        bool restorePoint = confirm.RestorePoint;
+        var outcome = await RunInstall(() => _softwareService.InstallAsync(
+            [.. selected.Select(u => u.Id)], acceptAgreements: true, restorePoint, PostProgress));
+        if (outcome is not { Kind: OutcomeKind.Completed }) return;
+
+        var failed = outcome.Results.Where(r => r.Status == InstallStatus.Failed).Select(r => r.Id).ToHashSet();
+        ShowSoftware([.. (_software ?? []).Where(u => !selected.Contains(u) || failed.Contains(u.Id))]);
+        foreach (var row in _softwareRows) row.IsSelected = false;
+        ShowResults(outcome, "logiciel", "mis à jour");
+    }
+
+    /// <summary>Verrouille l'interface pendant l'installation et explique tout arrêt anticipé.</summary>
+    private async Task<InstallOutcome?> RunInstall(Func<Task<InstallOutcome>> install)
+    {
+        ShowBanner(null);
+        _installing = true;
+        SetBusy("Préparation...");
+        try
+        {
+            var outcome = await install();
+            if (outcome.Kind == OutcomeKind.Blocked) ShowBanner($"Installation impossible : {outcome.Message}.");
+            if (outcome.Kind == OutcomeKind.RestorePointFailed)
+                ShowBanner($"Point de restauration impossible : {outcome.Message}. Rien n'a été installé.",
+                    "Protection du système", () => Open(Path.Combine(Environment.SystemDirectory, "SystemPropertiesProtection.exe")));
+            _installing = false;
+            SetIdle("Rien n'a été installé.");
+            return outcome;
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(Report("Installation interrompue", ex));
+            _installing = false;
+            SetIdle("Installation interrompue.");
+            return null;
+        }
+    }
+
+    private void ShowResults(InstallOutcome outcome, string noun, string done)
+    {
+        var failed = outcome.Results.Where(r => r.Status == InstallStatus.Failed).ToList();
+        int succeeded = outcome.Results.Count - failed.Count;
+        string Plural(int n) => n > 1 && done.EndsWith('é') ? done + "s" : done;
 
         var notes = new List<string>();
         if (failed.Count > 0)
-            notes.Add($"{Count(failed.Count, "pilote")} non installé{(failed.Count > 1 ? "s" : "")} :\n"
+            notes.Add($"{Count(failed.Count, noun)} non {Plural(failed.Count)} :\n"
                 + string.Join("\n", failed.Select(f => $"• {f.Name} : {f.Message}")));
         if (outcome.RebootRequired) notes.Add("Redémarrez Windows pour terminer l'installation.");
         ShowBanner(notes.Count > 0 ? string.Join("\n", notes) : null);
-        SetIdle(installed == 0 ? "Aucun pilote installé." : $"{Count(installed, "pilote")} installé{(installed > 1 ? "s" : "")}.");
+        StatusText.Text = $"{Count(succeeded, noun)} {Plural(succeeded)}.";
     }
+
+    /// <summary>Appelé depuis le thread d'installation.</summary>
+    private void PostProgress(InstallProgress progress) => Dispatcher.BeginInvoke(() => ShowProgress(progress));
 
     /// <summary>Relit les versions installées. Un échec ici n'annule pas une installation réussie.</summary>
     private async Task RefreshInventory()
@@ -202,7 +289,7 @@ public partial class MainWindow : Window
 
     // ---- Divers --------------------------------------------------------------------------
 
-    private IEnumerable<DeviceRow> Selected() => _rows.Where(r => r.IsSelected && r.CanInstall);
+    private IEnumerable<DeviceRow> SelectedDrivers() => _rows.Where(r => r.IsSelected && r.CanInstall);
 
     private void SetBusy(string status)
     {
@@ -224,13 +311,31 @@ public partial class MainWindow : Window
 
     private void RefreshActions()
     {
-        int count = Selected().Count();
+        int count = OnSoftwareTab ? _softwareRows.Count(r => r.IsSelected) : SelectedDrivers().Count();
+        string label = OnSoftwareTab ? "Mettre à jour les logiciels" : "Installer les pilotes";
         ScanButton.IsEnabled = !_busy;
         ExportButton.IsEnabled = !_busy && _drivers.Count > 0;
         InstallButton.IsEnabled = !_busy && count > 0;
-        InstallButton.Content = count == 0 ? "Installer la sélection" : $"Installer la sélection ({count})";
-        DeviceList.Tag = !_busy; // Verrouille les cases à cocher, sans griser ni bloquer la liste
+        InstallButton.Content = count == 0 ? label : $"{label} ({count})";
+        InstallButton.Visibility = Tabs.SelectedItem == LogTab ? Visibility.Hidden : Visibility.Visible;
+        // Verrouille les cases à cocher, sans griser ni bloquer les listes.
+        DeviceList.Tag = SoftwareList.Tag = AllSoftware.IsEnabled = !_busy;
+        int selected = _softwareRows.Count(r => r.IsSelected);
+        AllSoftware.IsChecked = selected == 0 ? false : selected == _softwareRows.Count ? true : null;
         SetPrimary(count > 0 ? InstallButton : ScanButton);
+    }
+
+    private void Tabs_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        // L'événement remonte aussi des listes contenues dans les onglets.
+        if (IsLoaded && e.OriginalSource == Tabs) RefreshActions();
+    }
+
+    private void AllSoftware_Click(object sender, RoutedEventArgs e)
+    {
+        bool select = _softwareRows.Any(r => !r.IsSelected);
+        foreach (var row in _softwareRows) row.IsSelected = select;
+        RefreshActions();
     }
 
     /// <summary>Un seul bouton accentué à la fois : l'étape suivante logique.</summary>
@@ -254,7 +359,7 @@ public partial class MainWindow : Window
     private void Banner_Click(object sender, RoutedEventArgs e)
     {
         if (_bannerAction is { } action) action();
-        else Tabs.SelectedIndex = Tabs.Items.Count - 1;
+        else Tabs.SelectedItem = LogTab;
     }
 
     private bool IsFiltering => ViewBox.SelectedIndex > 0 || FilterBox.Text.Trim().Length > 0;
@@ -283,7 +388,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            ExportReport.Save(dialog.FileName, _drivers, _updates);
+            ExportReport.Save(dialog.FileName, _drivers, _updates, _software);
             _safety.Log($"Export JSON : {dialog.FileName}");
             StatusText.Text = "Export terminé.";
         }

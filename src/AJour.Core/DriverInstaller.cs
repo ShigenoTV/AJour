@@ -8,7 +8,8 @@ namespace AJour;
 
 public enum InstallStatus { Success, RebootRequired, NothingToDo, Failed }
 
-public sealed record InstallResult(string Name, InstallStatus Status, string Message);
+/// <param name="Id">Identifiant de la mise à jour, pour la retrouver dans la liste.</param>
+public sealed record InstallResult(string Name, InstallStatus Status, string Message, string? Id = null);
 
 /// <summary>
 /// Module 4 : téléchargement, contrôle d'intégrité et installation.

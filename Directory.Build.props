@@ -4,7 +4,11 @@
     <!-- Version de .NET ciblée (9 au minimum : Com.cs utilise ComVariant, absent de .NET 8).
          Pour changer sans éditer ce fichier : -p:CibleNet=net10.0-windows -->
     <CibleNet Condition="'$(CibleNet)' == ''">net9.0-windows</CibleNet>
-    <Version>0.2.0</Version>
+    <!-- winget est une API WinRT : les projets qui l'utilisent visent le SDK Windows 11 24H2,
+         mais fonctionnent dès la première version de Windows 11 (build 22000). -->
+    <CibleWinRT>$(CibleNet)10.0.26100.0</CibleWinRT>
+    <SupportedOSPlatformVersion Condition="'$(MSBuildProjectName)' != 'AJour.Core'">10.0.22000.0</SupportedOSPlatformVersion>
+    <Version>0.3.0</Version>
     <PlatformTarget>x64</PlatformTarget>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>$(CibleNet)</TargetFramework>
+    <TargetFramework>$(CibleWinRT)</TargetFramework>
     <OutputType>Exe</OutputType>
     <RootNamespace>AJour</RootNamespace>
     <AssemblyName>AJour.Cli</AssemblyName>
@@ -11,6 +11,9 @@
     <!-- Les dates sont toujours affichées en AAAA-MM-JJ : pas besoin des données ICU. -->
     <InvariantGlobalization>true</InvariantGlobalization>
     <IsAotCompatible>true</IsAotCompatible>
+    <!-- Avertissements internes aux DLL WinRT de Microsoft ; les commandes winget sont essayées
+         sur le .exe final à chaque compilation (build.yml). -->
+    <NoWarn>$(NoWarn);IL2104</NoWarn>
   </PropertyGroup>
 
   <!-- Réglages appliqués uniquement avec un RuntimeIdentifier (dotnet publish -r win-x64). -->
@@ -26,6 +29,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../AJour.Core/AJour.Core.csproj" />
+    <ProjectReference Include="../AJour.Software/AJour.Software.csproj" />
     <InternalsVisibleTo Include="AJour.Tests" />
   </ItemGroup>
 

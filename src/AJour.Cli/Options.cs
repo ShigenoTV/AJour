@@ -15,28 +15,30 @@ internal sealed record Options
     public bool NoRestorePoint { get; init; }
 
     public const string Help = """
-        AJour : inventaire et mise à jour des pilotes via Windows Update
+        AJour : mise à jour des pilotes (Windows Update) et des logiciels (winget)
 
         Commandes
           scan                       Liste les périphériques et leurs pilotes (par défaut)
           check                      Cherche les mises à jour proposées par Windows Update
           install                    Installe les mises à jour choisies (simulation sans --apply)
           install-package <fichier>  Installe un paquet .zip ou .cab (simulation sans --apply)
+          apps                       Cherche les mises à jour de logiciels
+          apps-install               Met à jour les logiciels choisis (simulation sans --apply)
 
         Options
-          --export <fichier.json>    Exporte le résultat en JSON (scan et check)
-          --id <id[,id...]>          Mises à jour à installer (début de l'identifiant accepté)
-          --all                      Toutes les mises à jour, sauf celles plus anciennes que l'existant
+          --export <fichier.json>    Exporte le résultat en JSON (scan, check et apps)
+          --id <id[,id...]>          Mises à jour à installer (pour un pilote, le début suffit)
+          --all                      Toutes, sauf pilotes plus anciens et logiciels de version inconnue
           --sha256 <empreinte>       Empreinte attendue, obligatoire avec install-package
           --apply                    Installe réellement ; sans cette option, rien n'est modifié
           --yes                      Ne demande pas de confirmation
-          --accept-eula              Accepte les contrats de licence des pilotes choisis
+          --accept-eula              Accepte les contrats de licence des éléments choisis
           --no-restore-point         Installe sans point de restauration (déconseillé)
           --help                     Affiche cette aide
 
         Codes de sortie
           0 succès   1 erreur   2 arguments incorrects   3 droits administrateur manquants
-          4 échec d'au moins un pilote   5 point de restauration impossible   6 annulé
+          4 au moins un échec   5 point de restauration impossible   6 annulé
           3010 succès, redémarrage requis
         """;
 
@@ -82,18 +84,18 @@ internal sealed record Options
 
     private void Validate()
     {
-        if (Command is not ("scan" or "check" or "install" or "install-package" or "help"))
+        if (Command is not ("scan" or "check" or "install" or "install-package" or "apps" or "apps-install" or "help"))
             throw new ArgumentException($"commande inconnue : {Command}");
         if (Command == "help") return;
-        if (ExportPath is not null && Command is not ("scan" or "check"))
-            throw new ArgumentException("--export s'utilise avec scan ou check");
-        if ((All || Ids.Length > 0 || AcceptEula) && Command != "install")
-            throw new ArgumentException("--all, --id et --accept-eula s'utilisent avec install");
+        if (ExportPath is not null && Command is not ("scan" or "check" or "apps"))
+            throw new ArgumentException("--export s'utilise avec scan, check ou apps");
+        if ((All || Ids.Length > 0 || AcceptEula) && Command is not ("install" or "apps-install"))
+            throw new ArgumentException("--all, --id et --accept-eula s'utilisent avec install ou apps-install");
         if (All && Ids.Length > 0) throw new ArgumentException("choisissez --all ou --id, pas les deux");
-        if (Command == "install" && Apply && !All && Ids.Length == 0)
+        if (Command is ("install" or "apps-install") && Apply && !All && Ids.Length == 0)
             throw new ArgumentException("précisez --all ou --id avec --apply");
-        if ((Apply || Yes || NoRestorePoint) && Command is not ("install" or "install-package"))
-            throw new ArgumentException("--apply, --yes et --no-restore-point s'utilisent avec install ou install-package");
+        if ((Apply || Yes || NoRestorePoint) && Command is not ("install" or "install-package" or "apps-install"))
+            throw new ArgumentException("--apply, --yes et --no-restore-point s'utilisent avec une commande d'installation");
         if (Sha256 is not null && Command != "install-package")
             throw new ArgumentException("--sha256 s'utilise avec install-package");
         if (Command == "install-package")
@@ -119,4 +121,12 @@ internal sealed record Options
         }
         return selected;
     }
+
+    /// <summary>Même principe pour les logiciels, avec l'identifiant winget complet.</summary>
+    /// <exception cref="ArgumentException">Identifiant introuvable.</exception>
+    public List<SoftwareUpdate> Select(IReadOnlyList<SoftwareUpdate> updates) => Ids.Length == 0
+        ? [.. updates.Where(u => u.InstalledVersion is not null)]
+        : [.. Ids.Distinct(StringComparer.OrdinalIgnoreCase).Select(id =>
+            updates.FirstOrDefault(u => u.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ArgumentException($"aucune mise à jour ne correspond à {id}"))];
 }

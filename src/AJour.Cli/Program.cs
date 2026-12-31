@@ -19,7 +19,7 @@ internal static partial class Program
         {
             if (!s_critical) return;
             e.Cancel = true;
-            Console.WriteLine("Installation en cours : interruption refusée pour ne pas laisser un pilote à moitié installé.");
+            Console.WriteLine("Installation en cours : interruption refusée pour ne pas laisser une installation à moitié faite.");
         };
 
         int code = Run(args);
@@ -55,6 +55,8 @@ internal static partial class Program
                 "scan" => Scan(options, safety),
                 "check" => Check(options, safety),
                 "install" => Install(options, safety),
+                "apps" => Apps(options, safety),
+                "apps-install" => InstallApps(options, safety),
                 _ => InstallPackage(options, safety),
             };
         }
@@ -116,15 +118,51 @@ internal static partial class Program
         {
             var outcome = service.Install(
                 [.. selected.Select(u => u.UpdateId)], options.AcceptEula, !options.NoRestorePoint, null);
-            return outcome.Kind switch
-            {
-                OutcomeKind.Blocked => Error,
-                OutcomeKind.RestorePointFailed => RestorePointFailed,
-                _ => Summarize(outcome.Results),
-            };
+            return ExitCode(outcome);
         }
         finally { s_critical = false; }
     }
+
+    private static int Apps(Options options, SafetyManager safety)
+    {
+        var updates = new SoftwareService(safety).CheckAsync().GetAwaiter().GetResult();
+        PrintApps(updates);
+        Export(options, safety, [], null, updates);
+        return Ok;
+    }
+
+    private static int InstallApps(Options options, SafetyManager safety)
+    {
+        if (options.Apply && !RequireElevation(safety)) return NotElevated;
+
+        var service = new SoftwareService(safety);
+        var selected = options.Select(service.CheckAsync().GetAwaiter().GetResult());
+        PrintApps(selected);
+        if (selected.Count == 0) return Ok;
+        if (!options.Apply)
+        {
+            Console.WriteLine();
+            Console.WriteLine($"SIMULATION : {selected.Count} logiciel(s) seraient mis à jour. Rien n'a été modifié.");
+            Console.WriteLine("Pour installer : apps-install --id <ID> --apply   (ou --all --apply)");
+            return Ok;
+        }
+        if (!Confirm(options, $"Mettre à jour {selected.Count} logiciel(s) ?")) return Cancelled;
+
+        s_critical = true;
+        try
+        {
+            return ExitCode(service.InstallAsync(
+                [.. selected.Select(u => u.Id)], options.AcceptEula, !options.NoRestorePoint, null).GetAwaiter().GetResult());
+        }
+        finally { s_critical = false; }
+    }
+
+    private static int ExitCode(InstallOutcome outcome) => outcome.Kind switch
+    {
+        OutcomeKind.Blocked => Error,
+        OutcomeKind.RestorePointFailed => RestorePointFailed,
+        _ => Summarize(outcome.Results),
+    };
 
     private static int InstallPackage(Options options, SafetyManager safety)
     {
@@ -209,10 +247,23 @@ internal static partial class Program
             }));
     }
 
+    private static void PrintApps(IReadOnlyList<SoftwareUpdate> updates)
+    {
+        Console.WriteLine();
+        if (updates.Count == 0)
+        {
+            Console.WriteLine("Aucune mise à jour de logiciel proposée par winget.");
+            return;
+        }
+        ConsoleTable.Write(
+            ["ID", "Logiciel", "Éditeur", "Installé", "Proposé"],
+            updates.Select(u => new[] { u.Id, u.Name, u.Publisher, u.InstalledVersion ?? "inconnue", u.AvailableVersion }));
+    }
+
     private static int Summarize(IReadOnlyList<InstallResult> results)
     {
         Console.WriteLine();
-        ConsoleTable.Write(["Pilote", "Résultat", "Détail"], results.Select(r => new[]
+        ConsoleTable.Write(["Élément", "Résultat", "Détail"], results.Select(r => new[]
         {
             r.Name,
             r.Status switch
@@ -230,11 +281,12 @@ internal static partial class Program
         return reboot ? RebootRequired : Ok;
     }
 
-    private static void Export(Options options, SafetyManager safety, IReadOnlyList<DriverInfo> drivers, IReadOnlyList<UpdateInfo>? updates)
+    private static void Export(Options options, SafetyManager safety, IReadOnlyList<DriverInfo> drivers, IReadOnlyList<UpdateInfo>? updates,
+        IReadOnlyList<SoftwareUpdate>? software = null)
     {
         if (options.ExportPath is null) return;
         string path = Path.GetFullPath(options.ExportPath);
-        ExportReport.Save(path, drivers, updates);
+        ExportReport.Save(path, drivers, updates, software);
         safety.Log($"Export JSON : {path}");
     }
 

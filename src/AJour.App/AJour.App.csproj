@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>$(CibleNet)</TargetFramework>
+    <TargetFramework>$(CibleWinRT)</TargetFramework>
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <RootNamespace>AJour.App</RootNamespace>
@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../AJour.Core/AJour.Core.csproj" />
+    <ProjectReference Include="../AJour.Software/AJour.Software.csproj" />
   </ItemGroup>
 
 </Project>

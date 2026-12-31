@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(CibleWinRT)</TargetFramework>
+    <RootNamespace>AJour</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AJour.Core/AJour.Core.csproj" />
+    <!-- API officielle de winget (Microsoft). On n'utilise que ses types : la DLL native du paquet,
+         réservée à un autre mode d'activation, est exclue. -->
+    <PackageReference Include="Microsoft.WindowsPackageManager.ComInterop" Version="1.29.380" ExcludeAssets="build;native" />
+  </ItemGroup>
+</Project>

@@ -1,17 +1,12 @@
 # AJour
 
-Application Windows 11 x64 : inventaire des pilotes, recherche des mises à jour via Windows Update, installation avec point de restauration. Deux programmes partagent le même cœur : une interface graphique et une ligne de commande.
+Application Windows 11 x64 qui met à jour les pilotes (via Windows Update) et les logiciels (via winget), avec point de restauration. Deux programmes partagent le même cœur : une interface graphique et une ligne de commande.
 
 ## Télécharger
 
 Le dernier `AJour.exe` est dans les [Releases](https://github.com/ShigenoTV/AJour/releases/latest). Il n'est pas signé : SmartScreen peut afficher un avertissement au premier lancement. `SHA256SUMS.txt` permet de vérifier le fichier.
 
-Pour publier une nouvelle version, créez une release avec un nouveau tag depuis la page Releases, ou envoyez un tag. GitHub compile, teste, puis ajoute les fichiers à la release (environ 3 minutes) :
-
-```powershell
-git tag v0.3.0
-git push origin v0.3.0
-```
+Pour publier une nouvelle version, changez `<Version>` dans `Directory.Build.props` et envoyez le code sur `main`. GitHub compile, teste, puis crée le tag et la release.
 
 ## Arborescence
 
@@ -31,6 +26,7 @@ AJour/
 │   │   ├── Com.cs              client COM partagé par WMI et Windows Update
 │   │   ├── DeviceCategories.cs catégories de périphériques
 │   │   └── Models.cs           données et export JSON
+│   ├── AJour.Software/         mise à jour des logiciels (API winget)
 │   ├── AJour.App/              interface graphique (WPF)
 │   └── AJour.Cli/              ligne de commande
 └── tests/AJour.Tests/          tests de la logique pure (xUnit)
@@ -60,11 +56,12 @@ La ligne de commande est prévue pour Native AOT (`-p:PublishAot=true`), variant
 
 ## Interface graphique
 
-1. **Analyser mon PC** affiche aussitôt tous les périphériques, classés par catégorie, puis interroge Windows Update. Rien n'est modifié. Les mises à jour et les problèmes sont regroupés en tête, dans « À traiter ».
+1. **Analyser mon PC** affiche aussitôt tous les périphériques, classés par catégorie, puis interroge Windows Update et winget. Rien n'est modifié. Les mises à jour et les problèmes sont regroupés en tête, dans « À traiter ».
 2. Cochez les mises à jour. Celles qui sont plus récentes ou qui comblent un pilote manquant sont cochées d'office.
-3. **Installer la sélection** demande confirmation, télécharge, crée un point de restauration, puis installe.
+3. **Installer les pilotes** demande confirmation, télécharge, crée un point de restauration, puis installe.
+4. Dans l'onglet **Logiciels**, **Mettre à jour les logiciels** fait de même avec winget. Le point de restauration y est coché d'office, mais facultatif.
 
-Il n'y a pas de mode simulation ici : tout ce qui précède la confirmation est en lecture seule. Le point de restauration est obligatoire.
+Il n'y a pas de mode simulation ici : tout ce qui précède la confirmation est en lecture seule. Le point de restauration est obligatoire pour les pilotes.
 
 ## Ligne de commande
 
@@ -75,6 +72,8 @@ Ouvrez un terminal **administrateur**. Depuis un terminal normal, Windows demand
 .\AJour.Cli.exe check
 .\AJour.Cli.exe install --all                  # simulation
 .\AJour.Cli.exe install --id 1a2b3c4d --apply  # installation réelle
+.\AJour.Cli.exe apps
+.\AJour.Cli.exe apps-install --id Mozilla.Firefox --apply
 .\AJour.Cli.exe install-package pilote.zip --sha256 <empreinte> --apply
 ```
 
@@ -84,10 +83,11 @@ Ouvrez un terminal **administrateur**. Depuis un terminal normal, Windows demand
 
 | Fonction | Comportement |
 |---|---|
-| `scan`, `check`, `--export` | Réel, en lecture seule |
-| `install`, `install-package` sans `--apply` | Simulation : rien n'est installé |
+| `scan`, `check`, `apps`, `--export` | Réel, en lecture seule |
+| `install`, `install-package`, `apps-install` sans `--apply` | Simulation : rien n'est installé |
 | `install --apply` | Réel : téléchargement, point de restauration, installation |
 | `install-package --apply` | Réel : SHA-256, point de restauration, `pnputil` |
+| `apps-install --apply` | Réel : point de restauration, puis mise à jour par winget |
 | Redémarrage | Jamais automatique, seulement signalé |
 | Retour arrière | Non inclus : utilisez le point de restauration ou le Gestionnaire de périphériques |
 
@@ -97,4 +97,5 @@ Ouvrez un terminal **administrateur**. Depuis un terminal normal, Windows demand
 - **Version proposée** : l'API ne donne que la date du pilote. La version affichée est lue dans le titre, et la comparaison se fait sur la date.
 - **Point de restauration** : s'il ne peut pas être créé (Protection du système désactivée, par exemple), rien n'est installé, sauf avec `--no-restore-point`. Le programme lève un instant la limite Windows d'un point par 24 h, puis remet le réglage d'origine.
 - **Pilotes interactifs** : ceux qui peuvent demander une saisie sont ignorés et signalés.
+- **Logiciels** : seul le catalogue « winget » est interrogé, pas le Microsoft Store. winget refuse un installateur dont le SHA-256 diffère du catalogue. Certains éditeurs refusent l'installation en administrateur ; AJour le signale.
 - **Signature** : aucune option ne la contourne. Windows refuse les pilotes non signés.
