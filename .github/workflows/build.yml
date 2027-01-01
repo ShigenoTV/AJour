@@ -1,142 +1,34 @@
-name: Compilation
-
-# Chaque envoi est compilé et testé sous Windows.
-# Sur main, une release est publiée dès que <Version> change dans Directory.Build.props.
-on:
-  push:
-    branches: ['**']
-  pull_request:
-
-permissions:
-  contents: read
-
-env:
-  CibleNet: net10.0-windows # .NET encore pris en charge par Microsoft
-  DOTNET_NOLOGO: true
-  DOTNET_CLI_TELEMETRY_OPTOUT: true
-
+name: Essai de mise à jour
+on: { push: { branches: [essai-maj] } }
+permissions: { contents: read }
 jobs:
-  windows:
+  maj:
     runs-on: windows-latest
-    timeout-minutes: 30
-    outputs:
-      version: ${{ steps.exe.outputs.version }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Tests
-        run: dotnet test tests/AJour.Tests -c Release --filter "Reel!=oui"
-
-      # Signature numérique et service de NVIDIA. Ne bloque pas : NVIDIA peut être indisponible.
-      - name: Tests réels (signature, NVIDIA)
-        continue-on-error: true
-        timeout-minutes: 8
-        run: dotnet test tests/AJour.Tests -c Release --no-build --filter "Reel=oui" --logger "console;verbosity=detailed"
-
-      - name: Génération des .exe
-        id: exe
-        shell: pwsh
+        with: { dotnet-version: 10.0.x }
+      - shell: pwsh
         run: |
-          foreach ($projet in 'App', 'Cli') {
-            dotnet publish "src/AJour.$projet" -c Release -r win-x64 -o publish
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet publish src/AJour.App -c Release -r win-x64 -o vieux -p:CibleNet=net10.0-windows -p:Version=0.4.9
+          if ($LASTEXITCODE) { exit 1 }
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $exe = (Resolve-Path vieux/AJour.exe).Path
+          "Avant : $((Get-Item $exe).VersionInfo.ProductVersion)"
+          $A = [Windows.Automation.AutomationElement]
+          function Find($id, $name) {
+            $w = $A::RootElement.FindFirst('Children', (New-Object Windows.Automation.PropertyCondition($A::ProcessIdProperty, $id)))
+            if ($w) { $w.FindAll('Descendants', (New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::Button))) | Where-Object { $_.Current.Name -like $name } | Select-Object -First 1 }
           }
-          $version = dotnet msbuild src/AJour.App -getProperty:Version
-          "version=$($version.Trim())" >> $env:GITHUB_OUTPUT
-          Get-ChildItem publish/*.exe | ForEach-Object {
-            "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
-          } | Set-Content publish/SHA256SUMS.txt
-          Get-Content publish/SHA256SUMS.txt
-
-      # En lecture seule : rien n'est installé sur la machine.
-      - name: Essai de l'inventaire (WMI)
-        shell: pwsh
-        run: |
-          ./publish/AJour.Cli.exe scan --export drivers.json
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $n = (Get-Content drivers.json -Raw | ConvertFrom-Json).drivers | Where-Object { $_.version -and $_.hardwareIds.Count }
-          if (-not $n) { throw "Aucun pilote avec version et identifiant matériel" }
-
-      - name: Essai de l'état de santé
-        shell: pwsh
-        run: |
-          ./publish/AJour.Cli.exe health --export sante.json
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          if ((Get-Content sante.json -Raw | ConvertFrom-Json).health.Count -lt 10) { throw "Bilan incomplet" }
-
-      - name: Essai du remplacement d'AJour par une nouvelle version
-        shell: pwsh
-        run: ./.github/scripts/essai-remplacement.ps1 publish/AJour.exe
-
-      # Windows Update peut être indisponible sur les machines de GitHub : ne bloque pas.
-      - name: Essai de la recherche (Windows Update)
-        shell: pwsh
-        continue-on-error: true
-        timeout-minutes: 8
-        run: ./publish/AJour.Cli.exe check
-
-      # Une ancienne version de jq est installée puis mise à jour pour de vrai : la machine de GitHub
-      # est jetable. Ne bloque pas, car winget peut y être indisponible.
-      - name: Essai des logiciels (winget)
-        shell: pwsh
-        continue-on-error: true
-        timeout-minutes: 8
-        run: |
-          winget --version
-          winget install --id jqlang.jq --version 1.7 --exact --silent --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity
-          ./publish/AJour.Cli.exe apps
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          ./publish/AJour.Cli.exe apps-install --id jqlang.jq --apply --yes --no-restore-point
-          $code = $LASTEXITCODE
-          winget list --id jqlang.jq --exact --source winget --disable-interactivity
-          exit $code
-
-      - name: Essai de l'interface graphique
-        shell: pwsh
-        run: ./.github/scripts/essai-interface.ps1 publish/AJour.exe capture.png
-
-      # Installe PawnIO depuis l'interface. Ne bloque pas : dépend du catalogue winget.
-      - name: Essai de l'activation des sondes (PawnIO)
-        shell: pwsh
-        continue-on-error: true
-        timeout-minutes: 8
-        run: |
-          Remove-Item "$env:ProgramData/AJour/logiciels-ignores.json" -ErrorAction SilentlyContinue
-          ./.github/scripts/essai-interface.ps1 publish/AJour.exe capture-sondes.png -Pawnio
-
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: AJour
-          path: |
-            publish/
-            capture.png
-            drivers.json
-
-  release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: windows
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TAG: v${{ needs.windows.outputs.version }}
-    steps:
-      - name: Cette version est-elle déjà publiée ?
-        id: existe
-        run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then echo "oui=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/download-artifact@v8
-        if: steps.existe.outputs.oui != 'true'
-        with:
-          name: AJour
-      - name: Publication
-        if: steps.existe.outputs.oui != 'true'
-        run: >
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "AJour ${TAG#v}" --generate-notes
-          publish/AJour.exe publish/AJour.Cli.exe publish/SHA256SUMS.txt
+          $app = Start-Process $exe -PassThru
+          $b = $null; for ($i=0; $i -lt 60 -and -not $b; $i++) { Start-Sleep 1; $b = Find $app.Id 'Passer*' }
+          "Bouton : $($b.Current.Name) après $i s"
+          $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+          $new = $null; for ($i=0; $i -lt 120 -and -not $new; $i++) { Start-Sleep 1; $new = Get-Process AJour -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and $_.Id -ne $app.Id } }
+          Start-Sleep 8
+          "Après $i s : $((Get-Item $exe).VersionInfo.ProductVersion), bouton : $((Find $new.Id 'AJour*').Current.Name), ancien fermé : $($app.HasExited)"
+          "SHA-256 : $((Get-FileHash $exe).Hash.ToLower())"
+          "Dossiers temporaires restants : $((Get-ChildItem $env:windir\Temp -Filter 'AJour-*' -Directory).Count)"
+          Get-ChildItem C:\ProgramData\AJour\logs | Get-Content
+          $new | Stop-Process -Force
