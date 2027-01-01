@@ -1,3 +1,5 @@
+<img src="assets/ajour.svg" alt="" width="96">
+
 # AJour
 
 Application Windows 11 x64 qui met à jour les pilotes (via Windows Update, et chez NVIDIA pour les cartes GeForce) et les logiciels (via winget), avec point de restauration. Deux programmes partagent le même cœur : une interface graphique et une ligne de commande.

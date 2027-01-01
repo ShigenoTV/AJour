@@ -8,6 +8,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Élévation administrateur demandée par Windows (UAC) au lancement. -->
     <ApplicationManifest>../app.manifest</ApplicationManifest>
+    <!-- Icône du .exe. Sources : assets/ajour.svg, et ajour-petit.svg de 16 à 24 pixels. -->
+    <ApplicationIcon>../../assets/ajour.ico</ApplicationIcon>
     <!-- Les dates sont toujours affichées en AAAA-MM-JJ : pas besoin des données ICU. -->
     <InvariantGlobalization>true</InvariantGlobalization>
     <IsAotCompatible>true</IsAotCompatible>
