@@ -7,6 +7,8 @@
     <RootNamespace>AJour.App</RootNamespace>
     <AssemblyName>AJour</AssemblyName>
     <ApplicationManifest>../app.manifest</ApplicationManifest>
+    <!-- Icône du .exe, reprise par les fenêtres WPF. Source : assets/ajour.svg -->
+    <ApplicationIcon>../../assets/ajour.ico</ApplicationIcon>
     <!-- ThemeMode (style Windows 11, clair ou sombre) est encore marqué « expérimental » par WPF. -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
