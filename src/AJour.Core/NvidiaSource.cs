@@ -35,7 +35,7 @@ internal sealed class NvidiaSource(SafetyManager safety)
         if (card is null) return null;
 
         safety.Log($"Recherche du pilote de la carte {card.Name} chez NVIDIA...");
-        using var http = CreateClient(TimeSpan.FromSeconds(30));
+        using var http = Downloader.CreateClient(TimeSpan.FromSeconds(30));
         _release = Parse(http.GetStringAsync(LookupUrl).GetAwaiter().GetResult());
         var update = Compare(card, _release);
         safety.Log(update is not null ? $"NVIDIA propose la version {_release.Version}."
@@ -134,32 +134,7 @@ internal sealed class NvidiaSource(SafetyManager safety)
         var release = _release ?? throw new InvalidOperationException("lancez d'abord une recherche");
         string path = Path.Combine(folder, $"nvidia-{release.Version}.exe");
         safety.Log($"Téléchargement : {release.Download}");
-
-        using (var http = CreateClient(Timeout.InfiniteTimeSpan))
-        using (var response = http.GetAsync(release.Download, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult())
-        {
-            response.EnsureSuccessStatusCode();
-            long? expected = response.Content.Headers.ContentLength;
-            using var source = response.Content.ReadAsStream();
-            using var target = File.Create(path);
-            byte[] buffer = new byte[1 << 20];
-            long done = 0;
-            int last = -1;
-            while (true)
-            {
-                // Une connexion figée ne doit pas bloquer AJour pour toujours.
-                using var stalled = new CancellationTokenSource(TimeSpan.FromMinutes(1));
-                int read;
-                try { read = source.ReadAsync(buffer, stalled.Token).AsTask().GetAwaiter().GetResult(); }
-                catch (OperationCanceledException) { throw new IOException("NVIDIA ne répond plus"); }
-                if (read == 0) break;
-                target.Write(buffer, 0, read);
-                done += read;
-                if (expected > 0 && (int)(done * 100 / expected) is var now && now != last) percent?.Invoke(last = now);
-            }
-            if (expected is not null && done != expected) throw new IOException("téléchargement incomplet");
-        }
-
+        Downloader.Save(release.Download, path, percent);
         safety.Log($"SHA-256 {DriverInstaller.ComputeSha256(path)}  {Path.GetFileName(path)}");
         Authenticode.Require(path, Signer);
         safety.Log($"Signature numérique valide : {Signer}.");
@@ -186,12 +161,5 @@ internal sealed class NvidiaSource(SafetyManager safety)
             : $"l'installateur s'est fermé, mais la version active est toujours {now ?? "inconnue"}. S'il a demandé un redémarrage, redémarrez puis relancez l'analyse";
         safety.Log($"{update.Title} : {message}", ok ? LogLevel.Info : LogLevel.Warning);
         return new InstallResult(update.Title, ok ? InstallStatus.Success : InstallStatus.Failed, message, update.UpdateId);
-    }
-
-    private static HttpClient CreateClient(TimeSpan timeout)
-    {
-        var http = new HttpClient { Timeout = timeout };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AJour");
-        return http;
     }
 }

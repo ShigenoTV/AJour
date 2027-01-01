@@ -1,12 +1,25 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Threading;
 using Microsoft.Win32;
 
 namespace AJour.App;
+
+/// <summary>Ce dont la fenêtre a besoin. Chaque élément peut être remplacé par un faux pour les essais.</summary>
+/// <param name="CreateDrivers">Appelé sur le thread STA, où le service restera utilisé.</param>
+/// <param name="CheckHealth">Appelé sur un thread STA.</param>
+public sealed record AppServices(
+    Func<IUpdateService> CreateDrivers,
+    ISoftwareService Software,
+    IgnoreList Ignored,
+    Func<IReadOnlyList<HealthCheck>> CheckHealth,
+    ITemperatureReader Temperatures,
+    ISelfUpdater Updater);
 
 public partial class MainWindow : Window
 {
@@ -22,18 +35,30 @@ public partial class MainWindow : Window
     private List<SoftwareRow> _softwareRows = [];
     private string _driverSummary = "", _softwareSummary = "";
     private readonly IgnoreList _ignored;
+    private readonly Func<IReadOnlyList<HealthCheck>> _checkHealth;
+    private readonly StaWorker _healthWorker = new(); // Windows Update peut occuper l'autre plusieurs minutes
+    private IReadOnlyList<HealthCheck>? _health;
+    private readonly ITemperatureReader _temperatures;
+    private readonly DispatcherTimer _temperatureTimer;
+    private readonly ISelfUpdater _updater;
     private Action? _bannerAction;
     private bool _busy, _installing;
 
-    /// <param name="createService">Appelé sur le thread STA, où le service restera utilisé.</param>
-    public MainWindow(SafetyManager safety, Func<IUpdateService> createService, ISoftwareService softwareService, IgnoreList ignored)
+    public MainWindow(SafetyManager safety, AppServices services)
     {
         InitializeComponent();
         _safety = safety;
         _safety.Logged += OnLogged;
-        _service = _worker.Run(createService);
-        _softwareService = softwareService;
-        _ignored = ignored;
+        _service = _worker.Run(services.CreateDrivers);
+        _softwareService = services.Software;
+        _ignored = services.Ignored;
+        _checkHealth = services.CheckHealth;
+        _temperatures = services.Temperatures;
+        _updater = services.Updater;
+        _temperatureTimer = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => ReadTemperatures(), Dispatcher) { IsEnabled = false };
+        StateChanged += (_, _) => RefreshTemperatureTimer();
+        ShowRelease(null);
+        Loaded += async (_, _) => await CheckRelease(quiet: true);
 
         SetPrimary(ScanButton);
         if (safety.LogError is { } reason) AppendLog($"Journal indisponible : {reason}");
@@ -48,7 +73,7 @@ public partial class MainWindow : Window
         if (Tabs.SelectedItem == LogTab) Tabs.SelectedItem = DriversTab;
 
         // Les deux recherches sont indépendantes : l'échec de l'une n'empêche pas l'autre.
-        string?[] errors = await Task.WhenAll(ScanDrivers(), ScanSoftware());
+        string?[] errors = await Task.WhenAll(ScanDrivers(), ScanSoftware(), ScanHealth());
         string[] problems = [.. errors.OfType<string>()];
         if (problems.Length > 0) ShowBanner(string.Join("\n", problems));
         SetIdle(problems.Length == 0 ? "Analyse terminée." : "Analyse incomplète.");
@@ -91,6 +116,38 @@ public partial class MainWindow : Window
             ShowSoftware(null);
             return Report("Logiciels", ex);
         }
+    }
+
+    /// <returns>Toujours null : chaque point non vérifié est affiché dans l'onglet.</returns>
+    private async Task<string?> ScanHealth()
+    {
+        HealthPanel.Visibility = Visibility.Collapsed;
+        HealthEmptyText.Visibility = Visibility.Visible;
+        HealthEmptyText.Text = "Vérification en cours...";
+        try
+        {
+            _health = await _healthWorker.Run(_checkHealth);
+            HealthList.ItemsSource = _health.Select(c => new HealthRow(c)).ToList();
+            string summary = HealthChecker.Summarize(_health);
+            HealthSummary.Text = char.ToUpper(summary[0]) + summary[1..];
+            int alerts = _health.Count(c => c.State is HealthState.Problem or HealthState.Warning);
+            HealthTab.Header = alerts > 0 ? $"État de santé ({alerts})" : "État de santé";
+            HealthPanel.Visibility = Visibility.Visible;
+            HealthEmptyText.Visibility = Visibility.Collapsed;
+            return null;
+        }
+        catch (Exception ex)
+        {
+            HealthEmptyText.Text = "La vérification n'a pas abouti.";
+            return Report("État de santé", ex);
+        }
+    }
+
+    private void HealthLink_Click(object sender, RoutedEventArgs e)
+    {
+        string link = ((HealthRow)((Button)sender).DataContext).Check.Link!;
+        if (link == HealthChecker.ProtectionTool) Open(link);
+        else Open(ExplorerPath, link);
     }
 
     private string Report(string what, Exception ex)
@@ -163,6 +220,148 @@ public partial class MainWindow : Window
         row.RefreshIgnored();
         ((ListCollectionView)SoftwareList.ItemsSource).Refresh();
         RefreshSoftwareCounts();
+    }
+
+    // ---- Températures --------------------------------------------------------------------
+
+    private const string SensorDriverId = "namazso.PawnIO";
+    private readonly ObservableCollection<TemperatureRow> _temperatureRows = [];
+    private Task? _temperatureTask;
+
+    /// <summary>Les sondes ne sont lues que si l'onglet est visible.</summary>
+    private void RefreshTemperatureTimer()
+    {
+        bool visible = Tabs.SelectedItem == TemperatureTab && WindowState != WindowState.Minimized;
+        if (visible == _temperatureTimer.IsEnabled) return;
+        _temperatureTimer.IsEnabled = visible;
+        if (visible) ReadTemperatures();
+    }
+
+    private async void ReadTemperatures()
+    {
+        // Une lecture lente ne doit pas en chevaucher une autre, ni l'installation de PawnIO.
+        if (_temperatureTask is not null || _installing) return;
+        try
+        {
+            var task = Task.Run(() => (Readings: _temperatures.Read(), Complete: _temperatures.CanReadProcessor));
+            _temperatureTask = task;
+            var (readings, complete) = await task;
+            SensorPanel.Visibility = complete ? Visibility.Collapsed : Visibility.Visible;
+            ShowTemperatures(readings);
+        }
+        catch (Exception ex)
+        {
+            _temperatureTimer.Stop();
+            TemperatureEmptyText.Text = Report("Températures", ex);
+            TemperatureEmptyText.Visibility = Visibility.Visible;
+            _temperatureRows.Clear();
+        }
+        finally { _temperatureTask = null; }
+    }
+
+    private void ShowTemperatures(IReadOnlyList<TemperatureReading> readings)
+    {
+        if (TemperatureList.ItemsSource is null)
+        {
+            var view = new ListCollectionView(_temperatureRows);
+            view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(TemperatureRow.Device)));
+            TemperatureList.ItemsSource = view;
+        }
+        var current = readings.ToDictionary(r => r.Id);
+        foreach (var row in _temperatureRows.Where(r => !current.ContainsKey(r.Id)).ToList()) _temperatureRows.Remove(row);
+        foreach (var row in _temperatureRows) if (current.Remove(row.Id, out var reading)) row.Update(reading);
+        foreach (var reading in readings.Where(r => current.ContainsKey(r.Id))) _temperatureRows.Add(new TemperatureRow(reading));
+        TemperatureEmptyText.Text = "Aucune sonde de température trouvée.";
+        TemperatureEmptyText.Visibility = _temperatureRows.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>PawnIO est un pilote noyau : il n'est installé qu'après un accord explicite.</summary>
+    private async void Sensor_Click(object sender, RoutedEventArgs e)
+    {
+        var request = new ConfirmRequest("Installer le pilote PawnIO ?",
+            "PawnIO est un pilote libre et signé, utilisé aussi par LibreHardwareMonitor et FanControl. Comme tout pilote, il a un accès profond à Windows. "
+            + "Certains anti-triches peuvent le refuser : FACEIT bloquait les versions antérieures à la 2.1. Vous pourrez le désinstaller dans Paramètres > Applications.",
+            ["PawnIO, depuis le catalogue winget"]);
+        if (new ConfirmWindow(request) { Owner = this }.ShowDialog() != true) return;
+
+        ShowBanner(null);
+        _installing = true;
+        SetBusy("Installation de PawnIO...");
+        string status = "PawnIO n'a pas été installé.";
+        try
+        {
+            if (_temperatureTask is { } running) await running;
+            var result = await _softwareService.InstallNewAsync(SensorDriverId,
+                detail => Dispatcher.BeginInvoke(() => { if (_installing) StatusText.Text = $"PawnIO : {detail}"; }));
+            if (result.Status == InstallStatus.Failed) ShowBanner($"PawnIO non installé : {result.Message}");
+            else
+            {
+                await Task.Run(_temperatures.Restart);
+                status = "PawnIO est installé.";
+                if (result.Status == InstallStatus.RebootRequired) ShowBanner("Redémarrez Windows pour activer PawnIO.");
+            }
+        }
+        catch (Exception ex) { ShowBanner(Report("PawnIO non installé", ex)); }
+        _installing = false;
+        SetIdle(status);
+        ReadTemperatures();
+    }
+
+    // ---- Mise à jour d'AJour -------------------------------------------------------------
+
+    private AppRelease? _release;
+
+    private void ShowRelease(AppRelease? release)
+    {
+        _release = release;
+        AppUpdateButton.Content = release is null ? $"AJour {_updater.Current}" : $"Passer à AJour {release.Version}";
+        AppUpdateButton.ToolTip = release is null ? "Chercher une nouvelle version d'AJour" : "Télécharge la nouvelle version, puis redémarre AJour";
+    }
+
+    /// <param name="quiet">Vrai au lancement : sans connexion, l'échec va seulement dans le journal.</param>
+    private async Task CheckRelease(bool quiet)
+    {
+        try
+        {
+            ShowRelease(await Task.Run(_updater.Check));
+            if (!quiet) StatusText.Text = _release is null ? $"AJour {_updater.Current} est la dernière version." : $"AJour {_release.Version} est disponible.";
+        }
+        catch (Exception ex)
+        {
+            string message = $"Recherche d'une nouvelle version impossible : {ex.Message}";
+            _safety.Log(message, LogLevel.Warning);
+            if (!quiet) ShowBanner(message);
+        }
+    }
+
+    private async void AppUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        ShowBanner(null);
+        if (_release is not { } release)
+        {
+            AppUpdateButton.IsEnabled = false;
+            await CheckRelease(quiet: false);
+            RefreshActions();
+            return;
+        }
+        _installing = true;
+        SetBusy($"Téléchargement d'AJour {release.Version}...");
+        try
+        {
+            await Task.Run(() => _updater.Start(release, percent => Dispatcher.BeginInvoke(() =>
+            {
+                if (_installing) StatusText.Text = $"Téléchargement d'AJour {release.Version} : {percent} %";
+            })));
+            _installing = false;
+            SetIdle("Redémarrage d'AJour...");
+            Close();
+        }
+        catch (Exception ex)
+        {
+            _installing = false;
+            SetIdle("AJour n'a pas été mis à jour.");
+            ShowBanner(Report("Mise à jour d'AJour impossible", ex));
+        }
     }
 
     // ---- Carte mère et chipset -----------------------------------------------------------
@@ -352,6 +551,10 @@ public partial class MainWindow : Window
         if (!_busy && _service.IsCompletedSuccessfully)
             _worker.Run(() => { _service.Result.Dispose(); return true; }).Wait(TimeSpan.FromSeconds(3));
         _worker.Dispose();
+        _healthWorker.Dispose();
+        _temperatureTimer.Stop();
+        // On ne ferme les sondes que si aucune lecture n'est en cours ; sinon Windows s'en charge.
+        if (_temperatureTask is null) _temperatures.Dispose();
         base.OnClosed(e);
     }
 
@@ -381,11 +584,11 @@ public partial class MainWindow : Window
     {
         int count = OnSoftwareTab ? _softwareRows.Count(r => r.IsSelected) : SelectedDrivers().Count();
         string label = OnSoftwareTab ? "Mettre à jour les logiciels" : "Installer les pilotes";
-        ScanButton.IsEnabled = !_busy;
+        ScanButton.IsEnabled = AppUpdateButton.IsEnabled = SensorButton.IsEnabled = !_busy;
         ExportButton.IsEnabled = !_busy && _drivers.Count > 0;
         InstallButton.IsEnabled = !_busy && count > 0;
         InstallButton.Content = count == 0 ? label : $"{label} ({count})";
-        InstallButton.Visibility = Tabs.SelectedItem == LogTab ? Visibility.Hidden : Visibility.Visible;
+        InstallButton.Visibility = OnSoftwareTab || Tabs.SelectedItem == DriversTab ? Visibility.Visible : Visibility.Hidden;
         // Verrouille les cases à cocher, sans griser ni bloquer les listes.
         DeviceList.Tag = SoftwareList.Tag = AllSoftware.IsEnabled = !_busy;
         int selected = _softwareRows.Count(r => r.IsSelected);
@@ -396,7 +599,9 @@ public partial class MainWindow : Window
     private void Tabs_Changed(object sender, SelectionChangedEventArgs e)
     {
         // L'événement remonte aussi des listes contenues dans les onglets.
-        if (IsLoaded && e.OriginalSource == Tabs) RefreshActions();
+        if (!IsLoaded || e.OriginalSource != Tabs) return;
+        RefreshActions();
+        RefreshTemperatureTimer();
     }
 
     private void AllSoftware_Click(object sender, RoutedEventArgs e)
@@ -457,7 +662,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            ExportReport.Save(dialog.FileName, _drivers, _updates, _software, _pc);
+            ExportReport.Save(dialog.FileName, _drivers, _updates, _software, _pc, _health);
             _safety.Log($"Export JSON : {dialog.FileName}");
             StatusText.Text = "Export terminé.";
         }

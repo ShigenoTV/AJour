@@ -22,6 +22,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Lecture des températures (licence MPL-2.0). Depuis la 0.9.5, sans l'ancien pilote WinRing0. -->
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <ProjectReference Include="../AJour.Core/AJour.Core.csproj" />
     <ProjectReference Include="../AJour.Software/AJour.Software.csproj" />
   </ItemGroup>

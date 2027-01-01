@@ -22,11 +22,12 @@ internal sealed record Options
           check                      Cherche les mises à jour proposées par Windows Update et NVIDIA
           install                    Installe les mises à jour choisies (simulation sans --apply)
           install-package <fichier>  Installe un paquet .zip ou .cab (simulation sans --apply)
+          health                     Vérifie l'état de santé du PC
           apps                       Cherche les mises à jour de logiciels
           apps-install               Met à jour les logiciels choisis (simulation sans --apply)
 
         Options
-          --export <fichier.json>    Exporte le résultat en JSON (scan, check et apps)
+          --export <fichier.json>    Exporte le résultat en JSON (scan, check, health et apps)
           --id <id[,id...]>          Mises à jour à installer (pour un pilote, le début suffit)
           --all                      Toutes, sauf pilotes plus anciens et logiciels ignorés ou de version inconnue
           --sha256 <empreinte>       Empreinte attendue, obligatoire avec install-package
@@ -84,11 +85,11 @@ internal sealed record Options
 
     private void Validate()
     {
-        if (Command is not ("scan" or "check" or "install" or "install-package" or "apps" or "apps-install" or "help"))
+        if (Command is not ("scan" or "check" or "install" or "install-package" or "health" or "apps" or "apps-install" or "help"))
             throw new ArgumentException($"commande inconnue : {Command}");
         if (Command == "help") return;
-        if (ExportPath is not null && Command is not ("scan" or "check" or "apps"))
-            throw new ArgumentException("--export s'utilise avec scan, check ou apps");
+        if (ExportPath is not null && Command is not ("scan" or "check" or "health" or "apps"))
+            throw new ArgumentException("--export s'utilise avec scan, check, health ou apps");
         if ((All || Ids.Length > 0 || AcceptEula) && Command is not ("install" or "apps-install"))
             throw new ArgumentException("--all, --id et --accept-eula s'utilisent avec install ou apps-install");
         if (All && Ids.Length > 0) throw new ArgumentException("choisissez --all ou --id, pas les deux");

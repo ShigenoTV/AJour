@@ -60,6 +60,17 @@ jobs:
           $n = (Get-Content drivers.json -Raw | ConvertFrom-Json).drivers | Where-Object { $_.version -and $_.hardwareIds.Count }
           if (-not $n) { throw "Aucun pilote avec version et identifiant matériel" }
 
+      - name: Essai de l'état de santé
+        shell: pwsh
+        run: |
+          ./publish/AJour.Cli.exe health --export sante.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-Content sante.json -Raw | ConvertFrom-Json).health.Count -lt 10) { throw "Bilan incomplet" }
+
+      - name: Essai du remplacement d'AJour par une nouvelle version
+        shell: pwsh
+        run: ./.github/scripts/essai-remplacement.ps1 publish/AJour.exe
+
       # Windows Update peut être indisponible sur les machines de GitHub : ne bloque pas.
       - name: Essai de la recherche (Windows Update)
         shell: pwsh
@@ -86,6 +97,15 @@ jobs:
       - name: Essai de l'interface graphique
         shell: pwsh
         run: ./.github/scripts/essai-interface.ps1 publish/AJour.exe capture.png
+
+      # Installe PawnIO depuis l'interface. Ne bloque pas : dépend du catalogue winget.
+      - name: Essai de l'activation des sondes (PawnIO)
+        shell: pwsh
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          Remove-Item "$env:ProgramData/AJour/logiciels-ignores.json" -ErrorAction SilentlyContinue
+          ./.github/scripts/essai-interface.ps1 publish/AJour.exe capture-sondes.png -Pawnio
 
       - uses: actions/upload-artifact@v7
         if: always()

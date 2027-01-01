@@ -48,6 +48,9 @@ internal static partial class WingetFactory
     public static CreateCompositePackageCatalogOptions CreateCatalogOptions() =>
         Create("526534B8-7E46-47C8-8416-B1685C327D37", CreateCompositePackageCatalogOptions.FromAbi);
 
+    public static PackageMatchFilter CreateFilter() =>
+        Create("D02C9DAF-99DC-429C-B503-4E504E4AB000", PackageMatchFilter.FromAbi);
+
     public static InstallOptions CreateInstallOptions() =>
         Create("1095F097-EB96-453B-B4E6-1613637F3B14", InstallOptions.FromAbi);
 

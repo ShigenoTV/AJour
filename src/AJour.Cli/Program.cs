@@ -55,6 +55,7 @@ internal static partial class Program
                 "scan" => Scan(options, safety),
                 "check" => Check(options, safety),
                 "install" => Install(options, safety),
+                "health" => Health(options, safety),
                 "apps" => Apps(options, safety),
                 "apps-install" => InstallApps(options, safety),
                 _ => InstallPackage(options, safety),
@@ -123,6 +124,24 @@ internal static partial class Program
             return ExitCode(outcome);
         }
         finally { s_critical = false; }
+    }
+
+    private static int Health(Options options, SafetyManager safety)
+    {
+        var checks = new HealthChecker(safety).Run();
+        Console.WriteLine();
+        ConsoleTable.Write(["Point vérifié", "État", "Détail", "Conseil"], checks.Select(c => new[]
+        {
+            c.Name,
+            c.State switch
+            {
+                HealthState.Ok => "Bon", HealthState.Info => "À savoir", HealthState.Warning => "À SURVEILLER",
+                HealthState.Problem => "PROBLÈME", _ => "Non vérifié",
+            },
+            c.Detail, c.Advice,
+        }));
+        Export(options, safety, [], null, health: checks);
+        return Ok;
     }
 
     private static int Apps(Options options, SafetyManager safety)
@@ -298,11 +317,11 @@ internal static partial class Program
     }
 
     private static void Export(Options options, SafetyManager safety, IReadOnlyList<DriverInfo> drivers, IReadOnlyList<UpdateInfo>? updates,
-        IReadOnlyList<SoftwareUpdate>? software = null, PcInfo? pc = null)
+        IReadOnlyList<SoftwareUpdate>? software = null, PcInfo? pc = null, IReadOnlyList<HealthCheck>? health = null)
     {
         if (options.ExportPath is null) return;
         string path = Path.GetFullPath(options.ExportPath);
-        ExportReport.Save(path, drivers, updates, software, pc);
+        ExportReport.Save(path, drivers, updates, software, pc, health);
         safety.Log($"Export JSON : {path}");
     }
 

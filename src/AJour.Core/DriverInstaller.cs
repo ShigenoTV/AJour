@@ -233,7 +233,7 @@ public sealed partial class DriverInstaller(SafetyManager safety)
     }
 
     /// <summary>Lance un outil Windows depuis System32 (chemin complet : aucun détournement par le PATH).</summary>
-    private static (int Code, string Output) Run(string tool, params string[] args)
+    internal static (int Code, string Output) Run(string tool, params string[] args)
     {
         var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, tool))
         {

@@ -9,6 +9,18 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        try
+        {
+            if (SelfUpdater.HandleArguments(e.Args)) { Shutdown(); return; }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"La nouvelle version n'a pas pu remplacer l'ancienne, qui reste intacte : {ex.Message}\n\nRelancez AJour comme d'habitude.",
+                "AJour", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown();
+            return;
+        }
+
         var safety = _safety = new SafetyManager();
 
         // Dernier filet : une erreur imprévue est affichée et journalisée, jamais silencieuse.
@@ -20,8 +32,9 @@ public partial class App : Application
             args.Handled = true;
         };
 
-        new MainWindow(safety, () => new UpdateService(safety), new SoftwareService(safety),
-            new IgnoreList(IgnoreList.DefaultPath, safety)).Show();
+        new MainWindow(safety, new AppServices(
+            () => new UpdateService(safety), new SoftwareService(safety), new IgnoreList(IgnoreList.DefaultPath, safety),
+            new HealthChecker(safety).Run, new TemperatureReader(), new SelfUpdater(safety))).Show();
     }
 
     protected override void OnExit(ExitEventArgs e)

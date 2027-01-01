@@ -107,20 +107,43 @@ public sealed class SoftwareService(SafetyManager safety) : ISoftwareService
         return new InstallOutcome(OutcomeKind.Completed, null, results);
     });
 
+    public Task<InstallResult> InstallNewAsync(string id, Action<string>? progress) => Task.Run(async () =>
+    {
+        _manager ??= WingetFactory.CreateManager();
+        var connection = await _manager.GetPredefinedPackageCatalog(PredefinedPackageCatalog.OpenWindowsCatalog).ConnectAsync();
+        if (connection.Status != ConnectResultStatus.Ok)
+            throw new InvalidOperationException($"catalogue winget inaccessible, vérifiez la connexion ({connection.Status})");
+
+        var filter = WingetFactory.CreateFilter();
+        filter.Field = PackageMatchField.Id;
+        filter.Option = PackageFieldMatchOption.EqualsCaseInsensitive;
+        filter.Value = id;
+        var options = WingetFactory.CreateFindOptions();
+        options.Selectors.Add(filter);
+        var result = await connection.PackageCatalog.FindPackagesAsync(options);
+        if (result.Status != FindPackagesResultStatus.Ok || result.Matches.Count != 1)
+            throw new InvalidOperationException($"{id} est introuvable dans le catalogue winget");
+
+        var package = result.Matches[0].CatalogPackage;
+        var info = Read(package) ?? throw new InvalidOperationException($"{id} n'a pas de version compatible avec ce PC");
+        return await InstallOneAsync(info, package, acceptAgreements: false, progress ?? (_ => { }), isNew: true);
+    });
+
     private async Task<InstallResult> InstallOneAsync(
-        SoftwareUpdate info, CatalogPackage package, bool acceptAgreements, Action<string> report)
+        SoftwareUpdate info, CatalogPackage package, bool acceptAgreements, Action<string> report, bool isNew = false)
     {
         if (info.Agreements is not null && !acceptAgreements)
             return Fail(info, "contrat de licence à accepter");
         try
         {
-            safety.Log($"Mise à jour : {info.Name} {info.InstalledVersion ?? "?"} vers {info.AvailableVersion}");
+            safety.Log(isNew ? $"Installation : {info.Name} {info.AvailableVersion}"
+                : $"Mise à jour : {info.Name} {info.InstalledVersion ?? "?"} vers {info.AvailableVersion}");
             report("préparation");
             var options = WingetFactory.CreateInstallOptions();
             options.PackageInstallMode = PackageInstallMode.Silent;
             options.AcceptPackageAgreements = acceptAgreements;
 
-            var operation = _manager!.UpgradePackageAsync(package, options);
+            var operation = isNew ? _manager!.InstallPackageAsync(package, options) : _manager!.UpgradePackageAsync(package, options);
             operation.Progress = (_, p) => report(p.State switch
             {
                 PackageInstallProgressState.Downloading => $"téléchargement {p.DownloadProgress:P0}",
@@ -131,8 +154,9 @@ public sealed class SoftwareService(SafetyManager safety) : ISoftwareService
 
             if (result.Status != InstallResultStatus.Ok)
                 return Fail(info, SoftwareErrors.Describe(result.Status.ToString(), result.ExtendedErrorCode?.HResult ?? 0, result.InstallerErrorCode));
-            safety.Log($"{info.Name} : mis à jour{(result.RebootRequired ? ", redémarrage requis" : "")}");
-            return new InstallResult(info.Name, result.RebootRequired ? InstallStatus.RebootRequired : InstallStatus.Success, "mis à jour", info.Id);
+            string done = isNew ? "installé" : "mis à jour";
+            safety.Log($"{info.Name} : {done}{(result.RebootRequired ? ", redémarrage requis" : "")}");
+            return new InstallResult(info.Name, result.RebootRequired ? InstallStatus.RebootRequired : InstallStatus.Success, done, info.Id);
         }
         catch (Exception ex)
         {

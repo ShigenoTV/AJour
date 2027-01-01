@@ -101,12 +101,13 @@ public sealed record ExportReport(
     IReadOnlyList<DriverInfo> Drivers,
     IReadOnlyList<UpdateInfo>? AvailableUpdates,
     IReadOnlyList<SoftwareUpdate>? SoftwareUpdates = null,
-    PcInfo? Pc = null)
+    PcInfo? Pc = null,
+    IReadOnlyList<HealthCheck>? Health = null)
 {
     public static void Save(string path, IReadOnlyList<DriverInfo> drivers,
-        IReadOnlyList<UpdateInfo>? updates, IReadOnlyList<SoftwareUpdate>? software, PcInfo? pc)
+        IReadOnlyList<UpdateInfo>? updates, IReadOnlyList<SoftwareUpdate>? software, PcInfo? pc, IReadOnlyList<HealthCheck>? health)
     {
-        var report = new ExportReport(DateTimeOffset.Now, Environment.OSVersion.VersionString, drivers, updates, software, pc);
+        var report = new ExportReport(DateTimeOffset.Now, Environment.OSVersion.VersionString, drivers, updates, software, pc, health);
         using var stream = File.Create(path);
         JsonSerializer.Serialize(stream, report, ReportJsonContext.Readable.ExportReport);
     }

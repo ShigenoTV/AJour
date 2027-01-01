@@ -1,6 +1,6 @@
 # Lance l'interface, clique sur « Analyser mon PC » et vérifie que des périphériques s'affichent.
 # Rien n'est installé : seule l'analyse, en lecture seule, est déclenchée.
-param([string]$Exe, [string]$Capture)
+param([string]$Exe, [string]$Capture, [switch]$Pawnio)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 
@@ -61,6 +61,27 @@ try {
         $after = $window.FindAll('Descendants', $tabs) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -like 'Logiciels*' }
         Write-Host "Après « Ignorer » : $after, enregistré : $(Get-Content "$env:ProgramData/AJour/logiciels-ignores.json" -Raw)"
         if ($after -notmatch "\b$($before - 1)\b") { throw "Le logiciel ignoré est toujours compté" }
+    }
+
+    # Les deux onglets de diagnostic doivent s'afficher sans erreur.
+    $texts = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Text)
+    foreach ($name in 'État de santé', 'Températures') {
+        $tab = $window.FindAll('Descendants', $tabs) | Where-Object { $_.Current.Name -like "$name*" }
+        $tab.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        Start-Sleep 12
+        if ($app.HasExited) { throw "AJour s'est arrêté (code $($app.ExitCode))" }
+        Write-Host "--- $($tab.Current.Name)"
+        $window.FindAll('Descendants', $texts) | ForEach-Object { $_.Current.Name } | Where-Object { $_.Length -gt 1 } | Write-Host
+    }
+
+    if ($Pawnio) {
+        $window.FindFirst('Descendants', (& $byName 'Activer...')).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Start-Sleep 3
+        $window.FindFirst('Descendants', (& $byName 'Installer')).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+        for ($i = 0; $i -lt 90 -and $window.FindFirst('Descendants', (& $byName 'Activer...')); $i++) { Start-Sleep 1 }
+        Write-Host "--- Après $i s"
+        $window.FindAll('Descendants', $texts) | ForEach-Object { $_.Current.Name } | Where-Object { $_.Length -gt 1 } | Write-Host
+        if ($i -ge 90) { throw "PawnIO n'a pas été installé" }
     }
     $screen = [Windows.Forms.SystemInformation]::VirtualScreen
     $image = New-Object Drawing.Bitmap $screen.Width, $screen.Height

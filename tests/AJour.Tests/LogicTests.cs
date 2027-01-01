@@ -247,6 +247,111 @@ public class LogicTests
     public void VersionDejaInstallee(string? offered, string? installed, bool expected) =>
         Assert.Equal(expected, UpdateChecker.IsSameVersion(Update("a") with { VersionFromTitle = offered, InstalledVersion = installed }));
 
+    // ---- État de santé ----
+
+    [Theory]
+    [InlineData(0L, 5L, 0L, HealthState.Ok)]
+    [InlineData(0L, 95L, 0L, HealthState.Warning)]
+    [InlineData(0L, null, 3L, HealthState.Warning)]
+    [InlineData(1L, null, null, HealthState.Problem)]
+    [InlineData(2L, null, null, HealthState.Problem)]
+    [InlineData(5L, null, null, HealthState.Unknown)]
+    [InlineData(null, null, null, HealthState.Unknown)] // Jamais « tout va bien » sans information
+    public void SanteDisque(long? health, long? wear, long? errors, HealthState expected) =>
+        Assert.Equal(expected, HealthChecker.JudgeDisk("X", health, true, wear, errors).State);
+
+    [Theory]
+    [InlineData(3, 500, HealthState.Problem)]
+    [InlineData(20, 500, HealthState.Warning)]
+    [InlineData(200, 4000, HealthState.Ok)]
+    [InlineData(100, 500, HealthState.Ok)]
+    public void SanteEspace(long freeGb, long totalGb, HealthState expected) =>
+        Assert.Equal(expected, HealthChecker.JudgeSpace("C:", freeGb << 30, totalGb << 30).State);
+
+    [Fact]
+    public void SanteMemoire()
+    {
+        Assert.Equal(HealthState.Ok, HealthChecker.JudgeMemory(8_000_000, 16_000_000).State);
+        Assert.Equal(HealthState.Warning, HealthChecker.JudgeMemory(1_000_000, 16_000_000).State);
+        Assert.Throws<InvalidOperationException>(() => HealthChecker.JudgeMemory(0, 0));
+    }
+
+    private static string WindowsEvent(string provider, int id, string time, string data = "") =>
+        $"<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><Provider Name='{provider}'/><EventID Qualifiers='0'>{id}</EventID>"
+        + $"<TimeCreated SystemTime='{time}'/></System><EventData><Data Name='param1'>{data}</Data></EventData></Event>";
+
+    [Theory]
+    [InlineData(0, 0, HealthState.Ok)]
+    [InlineData(0, 1, HealthState.Info)]
+    [InlineData(0, 3, HealthState.Warning)]
+    [InlineData(1, 1, HealthState.Warning)]
+    [InlineData(3, 3, HealthState.Problem)]
+    public void SantePlantages(int blue, int restarts, HealthState expected)
+    {
+        string xml = string.Concat(Enumerable.Range(1, blue).Select(i => WindowsEvent("Microsoft-Windows-WER-SystemErrorReporting", 1001, $"2026-12-0{i}T10:00:00.1234567Z", "0x0000007e (0x1, 0x2)")))
+            + string.Concat(Enumerable.Range(1, restarts).Select(i => WindowsEvent("Microsoft-Windows-Kernel-Power", 41, $"2026-12-0{i}T09:59:00.0000000Z")));
+        var check = HealthChecker.JudgeCrashes(HealthChecker.ParseEvents(xml));
+        Assert.Equal(expected, check.State);
+        if (blue > 0) Assert.Contains("dernier code 0x0000007e en", check.Detail);
+        if (blue == restarts) Assert.DoesNotContain("brutal", check.Detail);
+    }
+
+    [Fact]
+    public void SanteSecuriteEtWindows()
+    {
+        Assert.Equal(HealthState.Ok, HealthChecker.JudgeAntivirus([("Windows Defender", 397568)]).State); // 0x61100
+        Assert.Equal(HealthState.Warning, HealthChecker.JudgeAntivirus([("Windows Defender", 397584)]).State); // 0x61110
+        Assert.Equal(HealthState.Problem, HealthChecker.JudgeAntivirus([("Windows Defender", 393472)]).State); // 0x60100
+        Assert.Equal(HealthState.Problem, HealthChecker.JudgeAntivirus([]).State);
+        var now = new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(HealthState.Ok, HealthChecker.JudgeWindowsUpdate(now.AddDays(-10), now).State);
+        Assert.Equal(HealthState.Warning, HealthChecker.JudgeWindowsUpdate(now.AddDays(-60), now).State);
+        Assert.Equal(HealthState.Info, HealthChecker.JudgeWindowsUpdate(new DateTime(1899, 12, 30), now).State);
+    }
+
+    // ---- Mise à jour d'AJour ----
+
+    private static string GitHubAnswer(string url, string digest) =>
+        $$"""{"tag_name":"v0.6.0","assets":[{"name":"AJour.Cli.exe"},{"name":"AJour.exe","browser_download_url":"{{url}}","digest":"{{digest}}"}]}""";
+
+    [Fact]
+    public void NouvelleVersion()
+    {
+        const string url = "https://github.com/ShigenoTV/AJour/releases/download/v0.6.0/AJour.exe";
+        string digest = "sha256:" + new string('a', 64);
+        var release = SelfUpdater.Parse(GitHubAnswer(url, digest));
+        Assert.Equal((new Version(0, 6, 0), new string('a', 64)), (release.Version, release.Sha256));
+        Assert.Throws<InvalidOperationException>(() => SelfUpdater.Parse(GitHubAnswer("https://exemple.org/AJour.exe", digest)));
+        Assert.Throws<InvalidOperationException>(() => SelfUpdater.Parse(GitHubAnswer(url, "")));
+        Assert.Throws<InvalidOperationException>(() => SelfUpdater.Parse("{}"));
+    }
+
+    [Fact]
+    public void RemplacementDuProgramme()
+    {
+        string folder = Directory.CreateTempSubdirectory("ajour-test").FullName;
+        try
+        {
+            string source = Path.Combine(folder, "nouveau.exe"), target = Path.Combine(folder, "AJour.exe");
+            File.WriteAllText(source, "nouveau");
+            File.WriteAllText(target, "ancien");
+            SelfUpdater.Replace(source, target);
+            Assert.Equal("nouveau", File.ReadAllText(target));
+            Assert.Equal(2, Directory.GetFiles(folder).Length);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Theory]
+    [InlineData("Temp", "AJour-0123456789abcdef0123456789abcdef", true)]
+    [InlineData("Temp", "Autre", false)]
+    [InlineData("System32", "AJour-0123456789abcdef0123456789abcdef", false)]
+    public void DossierEffacable(string parent, string name, bool expected)
+    {
+        string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        Assert.Equal(expected, SelfUpdater.IsStagingFolder(Path.Combine(windows, parent, name)));
+    }
+
     [Fact]
     public void ErreursWinget()
     {
