@@ -78,10 +78,12 @@ try {
         $window.FindFirst('Descendants', (& $byName 'Activer...')).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
         Start-Sleep 3
         $window.FindFirst('Descendants', (& $byName 'Installer')).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-        for ($i = 0; $i -lt 90 -and $window.FindFirst('Descendants', (& $byName 'Activer...')); $i++) { Start-Sleep 1 }
+        for ($i = 0; $i -lt 90 -and -not $window.FindFirst('Descendants', (& $byName 'PawnIO est installé.')); $i++) { Start-Sleep 1 }
+        Start-Sleep 10
         Write-Host "--- Après $i s"
         $window.FindAll('Descendants', $texts) | ForEach-Object { $_.Current.Name } | Where-Object { $_.Length -gt 1 } | Write-Host
         if ($i -ge 90) { throw "PawnIO n'a pas été installé" }
+        if ($window.FindFirst('Descendants', (& $byName 'Activer...'))) { throw "PawnIO est installé, mais AJour ne le voit pas" }
     }
     $screen = [Windows.Forms.SystemInformation]::VirtualScreen
     $image = New-Object Drawing.Bitmap $screen.Width, $screen.Height
