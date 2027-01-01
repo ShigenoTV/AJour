@@ -1,5 +1,5 @@
 using LibreHardwareMonitor.Hardware;
-using LibreHardwareMonitor.PawnIo;
+using Microsoft.Win32;
 
 namespace AJour.App;
 
@@ -25,7 +25,16 @@ internal sealed class TemperatureReader : ITemperatureReader
 {
     private Computer? _computer;
 
-    public bool CanReadProcessor => PawnIo.IsInstalled;
+    /// <summary>Relu à chaque fois : PawnIo.IsInstalled garde la valeur du premier appel.</summary>
+    public bool CanReadProcessor
+    {
+        get
+        {
+            using var hive = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+            using var key = hive.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO");
+            return key is not null;
+        }
+    }
 
     public IReadOnlyList<TemperatureReading> Read()
     {

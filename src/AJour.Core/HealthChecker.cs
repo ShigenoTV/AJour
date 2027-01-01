@@ -27,6 +27,8 @@ public sealed record HealthCheck(string Name, HealthState State, string Detail, 
 public sealed class HealthChecker(SafetyManager safety)
 {
     private const int CrashDays = 30;
+    // La ligne de commande est compilée sans les cultures : on ne peut pas demander « fr-FR ».
+    private static readonly NumberFormatInfo French = new() { NumberDecimalSeparator = "," };
     private const string WindowsVersionKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
 
     /// <summary>À appeler depuis un thread STA.</summary>
@@ -129,7 +131,7 @@ public sealed class HealthChecker(SafetyManager safety)
     {
         const double go = 1 << 30;
         double percent = total == 0 ? 0 : 100.0 * free / total;
-        string detail = string.Create(CultureInfo.GetCultureInfo("fr-FR"), $"{free / go:0} Go libres sur {total / go:0} ({percent:0} %)");
+        string detail = string.Create(French, $"{free / go:0} Go libres sur {total / go:0} ({percent:0} %)");
         // Dix pour cent d'un disque de 4 To laissent encore de la marge : on regarde aussi la taille.
         var state = free < 5 * go ? HealthState.Problem : percent < 10 && free < 50 * go ? HealthState.Warning : HealthState.Ok;
         return new($"Espace libre sur {drive}", state, detail,
@@ -149,7 +151,7 @@ public sealed class HealthChecker(SafetyManager safety)
     {
         if (totalKb <= 0) throw new InvalidOperationException("information absente");
         double used = 100.0 * (totalKb - freeKb) / totalKb;
-        string detail = string.Create(CultureInfo.GetCultureInfo("fr-FR"), $"{used:0} % utilisés sur {totalKb / 1048576.0:0.#} Go");
+        string detail = string.Create(French, $"{used:0} % utilisés sur {totalKb / 1048576.0:0.#} Go");
         return used > 90
             ? new("Mémoire", HealthState.Warning, detail, "La mémoire est presque pleine : fermez les programmes inutiles. Si c'est fréquent, il en faudrait davantage.")
             : new("Mémoire", HealthState.Ok, detail);

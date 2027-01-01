@@ -271,7 +271,7 @@ public class LogicTests
     [Fact]
     public void SanteMemoire()
     {
-        Assert.Equal(HealthState.Ok, HealthChecker.JudgeMemory(8_000_000, 16_000_000).State);
+        Assert.Equal(new("Mémoire", HealthState.Ok, "50 % utilisés sur 15,3 Go"), HealthChecker.JudgeMemory(8_000_000, 16_000_000));
         Assert.Equal(HealthState.Warning, HealthChecker.JudgeMemory(1_000_000, 16_000_000).State);
         Assert.Throws<InvalidOperationException>(() => HealthChecker.JudgeMemory(0, 0));
     }

@@ -26,6 +26,8 @@ AJour/
 │   │   ├── Authenticode.cs     contrôle de la signature d'un .exe
 │   │   ├── PcInfo.cs           carte mère, processeur, chipset AMD
 │   │   ├── IgnoreList.cs       logiciels ignorés
+│   │   ├── HealthChecker.cs    état de santé du PC
+│   │   ├── SelfUpdater.cs      mise à jour d'AJour lui-même
 │   │   ├── UpdateService.cs    enchaîne les 4 modules avec les garde-fous
 │   │   ├── Com.cs              client COM partagé par WMI et Windows Update
 │   │   ├── DeviceCategories.cs catégories de périphériques
@@ -65,6 +67,8 @@ La ligne de commande est prévue pour Native AOT (`-p:PublishAot=true`), variant
 3. **Installer les pilotes** demande confirmation, télécharge, crée un point de restauration, puis installe.
 4. Dans l'onglet **Logiciels**, **Mettre à jour les logiciels** fait de même avec winget. Le point de restauration y est coché d'office, mais facultatif. **Ignorer...** écarte une version ou un logiciel entier ; **Afficher les ignorés** permet de revenir en arrière.
 
+5. **État de santé** vérifie les disques, la mémoire, les plantages récents, la sécurité et Windows. **Températures** lit les sondes toutes les 2 secondes tant que l'onglet est ouvert.
+
 Il n'y a pas de mode simulation ici : tout ce qui précède la confirmation est en lecture seule. Le point de restauration est obligatoire pour les pilotes.
 
 ## Ligne de commande
@@ -74,6 +78,7 @@ Ouvrez un terminal **administrateur**. Depuis un terminal normal, Windows demand
 ```powershell
 .\AJour.Cli.exe scan --export drivers.json
 .\AJour.Cli.exe check
+.\AJour.Cli.exe health
 .\AJour.Cli.exe install --all                  # simulation
 .\AJour.Cli.exe install --id 1a2b3c4d --apply  # installation réelle
 .\AJour.Cli.exe apps
@@ -87,7 +92,7 @@ Ouvrez un terminal **administrateur**. Depuis un terminal normal, Windows demand
 
 | Fonction | Comportement |
 |---|---|
-| `scan`, `check`, `apps`, `--export` | Réel, en lecture seule |
+| `scan`, `check`, `health`, `apps`, `--export` | Réel, en lecture seule |
 | `install`, `install-package`, `apps-install` sans `--apply` | Simulation : rien n'est installé |
 | `install --apply` | Réel : téléchargement, point de restauration, installation |
 | `install-package --apply` | Réel : SHA-256, point de restauration, `pnputil` |
@@ -103,6 +108,9 @@ Ouvrez un terminal **administrateur**. Depuis un terminal normal, Windows demand
 - **Pilotes interactifs** : ceux qui peuvent demander une saisie sont ignorés et signalés.
 - **NVIDIA** : AJour interroge le service JSON de la page de téléchargement de nvidia.com, sans rien envoyer sur votre PC. NVIDIA ne le documente pas : s'il change, AJour le signale. Seules les GeForce de bureau couvertes par le pilote actuel sont prises en charge, pas les portables. Le fichier (environ 1 Go) doit porter la signature de NVIDIA, puis la fenêtre d'installation de NVIDIA s'ouvre.
 - **AMD** : aucun service officiel ne donne la dernière version des pilotes de chipset. AJour affiche la version installée et ouvre la page d'AMD qui correspond à la carte mère.
+- **État de santé** : tout est en lecture seule, avec les informations que Windows donne lui-même. Un point que Windows ne renseigne pas est marqué « non vérifié », jamais « bon ». Les plantages et erreurs portent sur 30 jours.
+- **Températures** : lues avec [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (licence MPL-2.0). Le processeur et la carte mère demandent le pilote noyau [PawnIO](https://pawnio.eu), installé par winget seulement si vous cliquez sur **Activer...**. Certains anti-triches peuvent le refuser ; il se désinstalle dans Paramètres > Applications.
+- **Mise à jour d'AJour** : au lancement, AJour demande à GitHub le numéro de la dernière release. Le bouton en haut télécharge `AJour.exe`, compare son SHA-256 à celui publié par GitHub, remplace l'ancien fichier et redémarre. `AJour.Cli.exe` se met à jour à la main.
 - **Logiciels** : seul le catalogue « winget » est interrogé, pas le Microsoft Store. winget refuse un installateur dont le SHA-256 diffère du catalogue. Certains éditeurs refusent l'installation en administrateur ; AJour le signale.
 - **Fichier annexe** : à la première recherche de logiciels, AJour pose un petit fichier masqué (`Microsoft.Management.Deployment.winmd`) à côté de lui. Windows l'exige pour joindre winget depuis un programme administrateur.
 - **Signature** : aucune option ne la contourne. Windows refuse les pilotes non signés.
