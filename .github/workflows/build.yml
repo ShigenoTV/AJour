@@ -46,6 +46,9 @@ jobs:
           }
           $version = dotnet msbuild src/AJour.App -getProperty:Version
           "version=$($version.Trim())" >> $env:GITHUB_OUTPUT
+          # Inno Setup est fourni sur les machines Windows de GitHub.
+          & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" /Qp "/DVersion=$($version.Trim())" "/DSource=$PWD/publish" installeur/ajour.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Get-ChildItem publish/*.exe | ForEach-Object {
             "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
           } | Set-Content publish/SHA256SUMS.txt
@@ -82,6 +85,10 @@ jobs:
           ./publish/AJour.Cli.exe health --export sante.json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if ((Get-Content sante.json -Raw | ConvertFrom-Json).health.Count -lt 10) { throw "Bilan incomplet" }
+
+      - name: Essai de l'installeur
+        shell: pwsh
+        run: ./.github/scripts/essai-installeur.ps1 publish/AJour-Setup.exe '${{ steps.exe.outputs.version }}'
 
       - name: Essai du remplacement d'AJour par une nouvelle version
         shell: pwsh
@@ -155,4 +162,4 @@ jobs:
         if: steps.existe.outputs.oui != 'true'
         run: >
           gh release create "$TAG" --target "$GITHUB_SHA" --title "AJour ${TAG#v}" --generate-notes
-          publish/AJour.exe publish/AJour.Cli.exe publish/SHA256SUMS.txt
+          publish/AJour-Setup.exe publish/AJour.exe publish/AJour.Cli.exe publish/SHA256SUMS.txt

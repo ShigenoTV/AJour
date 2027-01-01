@@ -6,7 +6,13 @@ Application Windows 11 x64 qui met à jour les pilotes (via Windows Update, et c
 
 ## Télécharger
 
-Le dernier `AJour.exe` est dans les [Releases](https://github.com/ShigenoTV/AJour/releases/latest). Il n'est pas signé : SmartScreen peut afficher un avertissement au premier lancement. `SHA256SUMS.txt` permet de vérifier le fichier.
+Tout est dans les [Releases](https://github.com/ShigenoTV/AJour/releases/latest) :
+
+- `AJour-Setup.exe` installe AJour dans `Program Files`, avec un raccourci dans le menu Démarrer. C'est le choix conseillé. Il se désinstalle dans Paramètres > Applications.
+- `AJour.exe` fonctionne sans installation.
+- `AJour.Cli.exe` est la version en ligne de commande.
+
+Ces fichiers ne sont pas signés : SmartScreen peut afficher un avertissement au premier lancement. `SHA256SUMS.txt` permet de vérifier le fichier.
 
 Pour publier une nouvelle version, changez `<Version>` dans `Directory.Build.props` et envoyez le code sur `main`. GitHub compile, teste, puis crée le tag et la release.
 
@@ -17,6 +23,7 @@ AJour/
 ├── README.md
 ├── Directory.Build.props       réglages communs, version de .NET
 ├── nuget.config                source des paquets : nuget.org
+├── installeur/ajour.iss        installeur (Inno Setup 6)
 ├── src/
 │   ├── app.manifest            requireAdministrator, commun aux deux programmes
 │   ├── AJour.Core/             le cœur, sans aucun affichage
@@ -50,6 +57,9 @@ dotnet publish src/AJour.App -c Release -r win-x64 -o publish
 
 # Interface graphique légère (demande le .NET Desktop Runtime sur le PC)
 dotnet publish src/AJour.App -c Release -r win-x64 -o publish-leger -p:Autonome=false
+
+# Installeur, après la première commande (demande Inno Setup 6)
+ISCC.exe /DVersion=0.6.0 installeur\ajour.iss
 
 # Ligne de commande (environ 11 Mo, .NET inclus)
 dotnet publish src/AJour.Cli -c Release -r win-x64 -o publish

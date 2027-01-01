@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace AJour;
 
@@ -103,6 +104,7 @@ public sealed partial class SelfUpdater(SafetyManager safety) : ISelfUpdater
             string self = Environment.ProcessPath!;
             WaitForExit(int.Parse(id));
             Replace(self, target);
+            UpdateInstalledVersion(target);
             Launch(target, CleanArgument, Path.GetDirectoryName(self)!, Environment.ProcessId.ToString());
             return true;
         }
@@ -116,6 +118,25 @@ public sealed partial class SelfUpdater(SafetyManager safety) : ISelfUpdater
             });
         }
         return false;
+    }
+
+    /// <summary>Si AJour a été installé par AJour-Setup.exe, corrige la version affichée dans les Paramètres Windows.</summary>
+    private static void UpdateInstalledVersion(string target)
+    {
+        try
+        {
+            // Même AppId que dans installeur/ajour.iss.
+            using var hive = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+            using var key = hive.OpenSubKey(
+                @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7A1F0B62-5C0E-4B7E-9D1B-2F6C5A9E41D3}_is1", writable: true);
+            if (key?.GetValue("InstallLocation") is not string folder
+                || !string.Equals(Path.TrimEndingDirectorySeparator(folder), Path.GetDirectoryName(target), StringComparison.OrdinalIgnoreCase)) return;
+            key.SetValue("DisplayVersion", Normalize(typeof(SelfUpdater).Assembly.GetName().Version!).ToString());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // Affichage seulement : la mise à jour, elle, a réussi.
+        }
     }
 
     /// <summary>Copie à côté puis renomme : la cible est soit l'ancienne version, soit la nouvelle, jamais un mélange.</summary>
