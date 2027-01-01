@@ -48,7 +48,9 @@ Name: "{autoprograms}\AJour"; Filename: "{app}\AJour.exe"
 Name: "{autodesktop}\AJour"; Filename: "{app}\AJour.exe"; Tasks: bureau
 
 [Run]
-Filename: "{app}\AJour.exe"; Description: "{cm:LaunchProgram,AJour}"; Flags: nowait postinstall skipifsilent
+; runascurrentuser : garde les droits administrateur de l'installeur. Par défaut, « postinstall »
+; repasse aux droits ordinaires, et Windows refuse alors de lancer AJour (erreur 740).
+Filename: "{app}\AJour.exe"; Description: "{cm:LaunchProgram,AJour}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallDelete]
 ; Fichier créé par AJour pour joindre winget, et journaux. La liste des logiciels ignorés est gardée.
