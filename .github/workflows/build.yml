@@ -51,6 +51,22 @@ jobs:
           } | Set-Content publish/SHA256SUMS.txt
           Get-Content publish/SHA256SUMS.txt
 
+      # Compare l'icône que Windows lit dans chaque .exe à celle de assets/ajour.ico.
+      - name: Icône des .exe
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $attendue = [Drawing.Icon]::new((Resolve-Path assets/ajour.ico).Path, 32, 32).ToBitmap()
+          foreach ($exe in Get-ChildItem publish/*.exe) {
+            $lue = [Drawing.Icon]::ExtractAssociatedIcon($exe.FullName).ToBitmap()
+            $ecarts = 0
+            foreach ($x in 0..31) { foreach ($y in 0..31) {
+              if ($lue.GetPixel($x, $y) -ne $attendue.GetPixel($x, $y)) { $ecarts++ }
+            } }
+            Write-Host "$($exe.Name) : $ecarts pixels différents sur 1024"
+            if ($ecarts) { throw "L'icône de $($exe.Name) n'est pas celle d'AJour" }
+          }
+
       # En lecture seule : rien n'est installé sur la machine.
       - name: Essai de l'inventaire (WMI)
         shell: pwsh
